@@ -4,6 +4,18 @@ Every release of ZDraft, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] — 2026-12-01
+
+A small release: exports now start next to the diagram.
+
+### Changed
+
+- **Export opens in the diagram's folder** ([#8]). The file dialog behind
+  **Save SVG**, **Save PNG** and **Save PDF** used to open wherever your system
+  last left it. It now opens in the folder the diagram is in, with the name
+  filled in, so `flow.mmd` suggests `flow.svg` right beside it. A diagram that
+  was never saved starts in the folder open in the file list.
+
 ## [0.6.0] — 2026-11-26
 
 ### Added
@@ -154,6 +166,8 @@ First public release.
 [#5]: https://github.com/TheHolyOneZ/ZDraft/issues/5
 [#6]: https://github.com/TheHolyOneZ/ZDraft/issues/6
 [#7]: https://github.com/TheHolyOneZ/ZDraft/issues/7
+[#8]: https://github.com/TheHolyOneZ/ZDraft/issues/8
+[0.6.1]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.3.0...v0.4.0

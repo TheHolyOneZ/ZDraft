@@ -516,7 +516,8 @@ one, layout is keyed by position. ZDraft offers to add markers for you.
 
 ## Exporting
 
-**`Ctrl+E`**.
+**`Ctrl+E`**. The save dialog opens in the diagram's own folder with the
+name filled in, so `flow.mmd` exports as `flow.svg` right beside it.
 
 | Format | Notes |
 |---|---|

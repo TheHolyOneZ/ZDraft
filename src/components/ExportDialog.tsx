@@ -7,9 +7,11 @@ import { useMemo, useState } from "react";
 import { isPassthrough } from "../core/model/scene";
 import { sceneToSvg } from "../core/render/svg";
 import type { DiagramTheme } from "../core/theme";
+import { exportDefaultPath } from "../lib/exportPath";
 import { api, describeError, isTauri } from "../lib/tauri";
 import { useDocumentStore } from "../store/useDocumentStore";
 import { toast } from "../store/useToastStore";
+import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import { Button, Checkbox, Field, Modal, SegmentedControl, Select, Slider } from "./ui";
 
 type Format = "svg" | "png" | "pdf";
@@ -85,7 +87,8 @@ export function ExportDialog({
       ? sceneToSvg(exportable, theme, { padding, background, scale, title: name, annotations })
       : "";
 
-  const baseName = name.replace(/\.[^.]+$/, "") || "diagram";
+  const defaultPath = (ext: Format) =>
+    exportDefaultPath({ path, name }, useWorkspaceStore.getState().root, ext);
 
   const saveFile = async () => {
     if (!exportable) return;
@@ -100,7 +103,7 @@ export function ExportDialog({
       if (format === "svg") {
         const target = await save({
           title: "Export SVG",
-          defaultPath: `${baseName}.svg`,
+          defaultPath: defaultPath("svg"),
           filters: [{ name: "SVG", extensions: ["svg"] }],
         });
         if (!target) return;
@@ -110,7 +113,7 @@ export function ExportDialog({
       } else if (format === "png") {
         const target = await save({
           title: "Export PNG",
-          defaultPath: `${baseName}.png`,
+          defaultPath: defaultPath("png"),
           filters: [{ name: "PNG", extensions: ["png"] }],
         });
         if (!target) return;
@@ -121,7 +124,7 @@ export function ExportDialog({
       } else {
         const target = await save({
           title: "Export PDF",
-          defaultPath: `${baseName}.pdf`,
+          defaultPath: defaultPath("pdf"),
           filters: [{ name: "PDF", extensions: ["pdf"] }],
         });
         if (!target) return;
