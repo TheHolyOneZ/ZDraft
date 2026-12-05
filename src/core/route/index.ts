@@ -12,6 +12,8 @@ import { buildGrid, routeOrthogonal, setRectBlocked, type RouteGrid } from "./or
 export interface RouteContext {
   nodes: ReadonlyMap<string, GraphNode>;
 
+  clusters?: ReadonlyMap<string, Rect>;
+
   moved: ReadonlySet<string>;
 
   waypoints?: ReadonlyMap<string, Point[]>;
@@ -86,21 +88,15 @@ export function rerouteEdges(edges: readonly GraphEdge[], ctx: RouteContext): Gr
       crossesAny(edge, movedRects, ctx.moved);
     if (!touched) return edge;
 
-    const from = ctx.nodes.get(edge.from);
-    const to = ctx.nodes.get(edge.to);
+    const from = endpoint(edge.from, ctx);
+    const to = endpoint(edge.to, ctx);
 
     if (!from || !to) return edge;
 
     let routed =
       edge.from === edge.to
         ? selfLoopRoute(from.rect)
-        : directRoute(
-            from.rect,
-            boundaryFor(from.shape),
-            to.rect,
-            boundaryFor(to.shape),
-            manual ?? [],
-          );
+        : directRoute(from.rect, from.shape, to.rect, to.shape, manual ?? []);
 
     if (edge.from !== edge.to && !manual?.length) {
       const blockers = [...ctx.nodes.values()].filter(
@@ -112,11 +108,11 @@ export function rerouteEdges(edges: readonly GraphEdge[], ctx: RouteContext): Gr
       if (blockers.some((n) => segmentIntersectsRect(start, end, n.rect))) {
         const g = gridFor();
         if (g) {
-          setRectBlocked(g, from.rect, 0);
-          setRectBlocked(g, to.rect, 0);
+          if (from.node) setRectBlocked(g, from.rect, 0);
+          if (to.node) setRectBlocked(g, to.rect, 0);
           const path = routeOrthogonal(g, start, end);
-          setRectBlocked(g, from.rect, 1);
-          setRectBlocked(g, to.rect, 1);
+          if (from.node) setRectBlocked(g, from.rect, 1);
+          if (to.node) setRectBlocked(g, to.rect, 1);
 
           if (path && path.length >= 2) {
             routed = {
@@ -138,6 +134,17 @@ export function rerouteEdges(edges: readonly GraphEdge[], ctx: RouteContext): Gr
       label: edge.label ? { ...edge.label, at: labelAnchor(routed.route) } : undefined,
     };
   });
+}
+
+function endpoint(
+  id: string,
+  ctx: RouteContext,
+): { rect: Rect; shape: ReturnType<typeof boundaryFor>; node: boolean } | null {
+  const node = ctx.nodes.get(id);
+  if (node) return { rect: node.rect, shape: boundaryFor(node.shape), node: true };
+
+  const cluster = ctx.clusters?.get(id);
+  return cluster ? { rect: cluster, shape: boundaryFor("rect"), node: false } : null;
 }
 
 export function labelAnchor(route: EdgeRoute): Point {

@@ -223,6 +223,13 @@ describe("mermaidEditor.rename", () => {
     expect(mermaidEditor.rename(MMD, "cdn", "cdn")).toBeNull();
     expect(mermaidEditor.rename(MMD, "nope", "x")).toBeNull();
   });
+
+  it("finds a node written right up against a link", () => {
+    const src = "flowchart LR\n  a-->b\n  b-.-a\n  b---a\n  a-.->|x|b\n  a-b-->a\n";
+    expect(mermaidEditor.rename(src, "a", "start")!.source).toBe(
+      "flowchart LR\n  start-->b\n  b-.-start\n  b---start\n  start-.->|x|b\n  a-b-->start\n",
+    );
+  });
 });
 
 describe("mermaidEditor.setLabel", () => {

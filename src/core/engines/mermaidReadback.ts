@@ -315,7 +315,7 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
     else orphanLabels.push({ at, text });
   }
 
-  const known = new Set(nodes.map((n) => n.id));
+  const known = new Set([...nodes.map((n) => n.id), ...clusters.map((c) => c.id)]);
   const paths = Array.from(svg.querySelectorAll("g.edgePaths path, g.edgePath path, path.relation"));
 
   paths.forEach((path, index) => {

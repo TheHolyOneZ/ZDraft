@@ -362,6 +362,54 @@ describe("subgraph boxes", () => {
   });
 });
 
+describe("an edge that ends on a subgraph", () => {
+  const scene: GraphScene = {
+    family: "graph",
+    engine: "mermaid",
+    diagramType: "flowchart",
+    direction: "LR",
+    nodes: [
+      { id: "a1", body: { kind: "label", text: "a1" }, shape: "rect", rect: { x: 20, y: 40, w: 40, h: 20 }, fingerprint: "a1", parent: "one" },
+      { id: "b", body: { kind: "label", text: "b" }, shape: "rect", rect: { x: 300, y: 40, w: 40, h: 20 }, fingerprint: "b" },
+    ],
+    clusters: [{ id: "one", label: "one", rect: { x: 0, y: 0, w: 80, h: 100 } }],
+    edges: [
+      {
+        id: "one->b",
+        from: "one",
+        to: "b",
+        route: { kind: "poly", points: [{ x: 80, y: 50 }, { x: 300, y: 50 }] },
+        startArrow: "none",
+        endArrow: "arrow",
+      },
+    ],
+    bounds: { x: 0, y: 0, w: 340, h: 100 },
+  };
+
+  it("follows the box when the node inside is dragged and takes the box along", () => {
+    const applied = applyPins(scene, { pins: { a1: { x: 40, y: 200 } } });
+    const box = applied.scene.clusters[0]!.rect;
+    const edge = applied.scene.edges[0]!;
+
+    expect(box.y).toBeCloseTo(150, 6);
+    expect(edge.rerouted).toBe(true);
+    const start = edge.route.points[0]!;
+    expect(start.x).toBeGreaterThanOrEqual(box.x - 0.5);
+    expect(start.x).toBeLessThanOrEqual(box.x + box.w + 0.5);
+    expect(start.y).toBeGreaterThanOrEqual(box.y - 0.5);
+    expect(start.y).toBeLessThanOrEqual(box.y + box.h + 0.5);
+  });
+
+  it("is left alone when the box did not change", () => {
+    const applied = applyPins(scene, { pins: { b: { x: 320, y: 50 } } });
+    expect(applied.scene.clusters[0]!.rect).toEqual(scene.clusters[0]!.rect);
+    expect(applied.scene.edges[0]!.rerouted).toBe(true);
+
+    const still = applyPins(scene, { edges: { "x->y": { label_offset: [1, 1] } } });
+    expect(still.scene.edges[0]).toBe(scene.edges[0]);
+  });
+});
+
 describe("a subgraph with a pinned size", () => {
   const nested = `digraph {
     subgraph cluster_outer {

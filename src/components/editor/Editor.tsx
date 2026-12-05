@@ -31,6 +31,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 
 import type { SourceRange } from "../../core/model/scene";
 import { useHistoryStore } from "../../store/useHistoryStore";
+import { changesBetween } from "./changes";
 import { languageFor } from "./language";
 
 const externalSync = Annotation.define<boolean>();
@@ -233,12 +234,14 @@ export function Editor({
 
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || view.state.doc.toString() === value) return;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current === value) return;
 
     const fromApp = originRef.current === "edit";
 
     view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
+      changes: changesBetween(current, value),
 
       annotations: fromApp
         ? [externalSync.of(true)]

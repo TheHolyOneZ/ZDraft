@@ -166,6 +166,99 @@ describe("parseMermaid — edges", () => {
   });
 });
 
+describe("parseMermaid — every link form, spaced or not", () => {
+  const shape = (line: string) => {
+    const model = parseMermaid(`flowchart LR\n  ${line}`);
+    const edge = model.edges[0];
+    return {
+      nodes: [...model.nodes.keys()],
+      edges: model.edges.length,
+      edge: edge && {
+        from: edge.from,
+        to: edge.to,
+        dashed: edge.dashed,
+        thick: edge.thick,
+        start: edge.startHead,
+        end: edge.endHead,
+        label: edge.label,
+      },
+    };
+  };
+
+  const forms: Array<[string, { dashed: boolean; thick: boolean; start: string; end: string }]> = [
+    ["-->", { dashed: false, thick: false, start: "none", end: "arrow" }],
+    ["<-->", { dashed: false, thick: false, start: "arrow", end: "arrow" }],
+    ["-.->", { dashed: true, thick: false, start: "none", end: "arrow" }],
+    ["<-.->", { dashed: true, thick: false, start: "arrow", end: "arrow" }],
+    ["==>", { dashed: false, thick: true, start: "none", end: "arrow" }],
+    ["<==>", { dashed: false, thick: true, start: "arrow", end: "arrow" }],
+    ["---", { dashed: false, thick: false, start: "none", end: "none" }],
+    ["===", { dashed: false, thick: true, start: "none", end: "none" }],
+    ["-.-", { dashed: true, thick: false, start: "none", end: "none" }],
+  ];
+
+  for (const [op, style] of forms) {
+    it(`reads ${op} the same with and without spaces and a pipe label`, () => {
+      for (const line of [`a ${op} b`, `a${op}b`]) {
+        expect(shape(line)).toEqual({
+          nodes: ["a", "b"],
+          edges: 1,
+          edge: { from: "a", to: "b", ...style, label: undefined },
+        });
+      }
+      for (const line of [`a ${op} |"c"| b`, `a${op}|"c"|b`, `a ${op}|"c"| b`, `a${op} |c| b`]) {
+        expect(shape(line)).toEqual({
+          nodes: ["a", "b"],
+          edges: 1,
+          edge: { from: "a", to: "b", ...style, label: "c" },
+        });
+      }
+    });
+  }
+
+  it("takes the arrowhead of an inline label from the closing half", () => {
+    expect(shape("a -- yes --> b").edge).toMatchObject({ dashed: false, end: "arrow", label: "yes" });
+    expect(shape("a == yes ==> b").edge).toMatchObject({ thick: true, end: "arrow", label: "yes" });
+    expect(shape("a -. yes .-> b").edge).toMatchObject({ dashed: true, end: "arrow", label: "yes" });
+    expect(shape("a -.yes.-> b").edge).toMatchObject({ dashed: true, end: "arrow", label: "yes" });
+    expect(shape("a -- yes --- b").edge).toMatchObject({ end: "none", label: "yes" });
+  });
+
+  it("keeps a dash inside an id but not the one that starts a link", () => {
+    expect(shape("my-node-->b").edge).toMatchObject({ from: "my-node", to: "b" });
+    expect(shape("a-b-.->c").edge).toMatchObject({ from: "a-b", to: "c", dashed: true });
+    expect(shape("a.b-->c").edge).toMatchObject({ from: "a.b", to: "c" });
+  });
+
+  it("reads cross and circle arrowheads instead of inventing nodes x and o", () => {
+    expect(shape("a --x b")).toMatchObject({ nodes: ["a", "b"], edge: { end: "cross" } });
+    expect(shape("a --o b")).toMatchObject({ nodes: ["a", "b"], edge: { end: "dot" } });
+    expect(shape("a x--x b")).toMatchObject({ nodes: ["a", "b"], edge: { start: "cross", end: "cross" } });
+    expect(shape("a---ob")).toMatchObject({ nodes: ["a", "b"], edge: { end: "dot" } });
+    expect(shape("a --> odd")).toMatchObject({ nodes: ["a", "odd"], edge: { end: "arrow" } });
+  });
+
+  it("fans out an ampersand list on the target side too", () => {
+    const model = parseMermaid("flowchart LR\n  a -.->|x| b & c --> d");
+    expect(model.edges.map((e) => `${e.from}->${e.to}${e.dashed ? " dotted" : ""}`)).toEqual([
+      "a->b dotted",
+      "a->c dotted",
+      "b->d",
+      "c->d",
+    ]);
+  });
+
+  it("skips a :::class marker rather than reading the class as a node", () => {
+    const model = parseMermaid("flowchart LR\n  a:::hot -.-> b");
+    expect([...model.nodes.keys()]).toEqual(["a", "b"]);
+    expect(model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(["a->b"]);
+  });
+
+  it("draws no edge for a link Mermaid does not have", () => {
+    expect(shape("a =.=> b").edges).toBe(0);
+  });
+});
+
 describe("parseMermaid — structure", () => {
   it("reads direction from the header and from a `direction` line", () => {
     expect(parseMermaid("flowchart LR\n a-->b").direction).toBe("LR");

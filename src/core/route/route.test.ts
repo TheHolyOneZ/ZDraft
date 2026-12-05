@@ -215,6 +215,42 @@ describe("rerouteEdges with obstacle avoidance", () => {
   });
 });
 
+describe("rerouteEdges with a subgraph at one end", () => {
+  const b = node("b", { x: 300, y: 40, w: 40, h: 20 });
+  const inside = node("a1", { x: 20, y: 40, w: 40, h: 20 });
+  const edge = {
+    id: "one->b",
+    from: "one",
+    to: "b",
+    route: { kind: "poly" as const, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+    startArrow: "none" as const,
+    endArrow: "arrow" as const,
+  };
+
+  it("starts the new line on the subgraph's box once the box has moved", () => {
+    const box: Rect = { x: 0, y: 0, w: 120, h: 100 };
+    const [routed] = rerouteEdges([edge], {
+      nodes: new Map([b, inside].map((n) => [n.id, n])),
+      clusters: new Map([["one", box]]),
+      moved: new Set(["one"]),
+      bounds: { x: 0, y: 0, w: 400, h: 200 },
+    });
+
+    const start = routed!.route.points[0]!;
+    expect(start.x).toBeCloseTo(box.x + box.w, 6);
+    expect(routed!.rerouted).toBe(true);
+    expect(routed!.route.points[routed!.route.points.length - 1]!.x).toBeCloseTo(b.rect.x, 6);
+  });
+
+  it("keeps the engine's line when it does not know the subgraph", () => {
+    const [routed] = rerouteEdges([edge], {
+      nodes: new Map([b, inside].map((n) => [n.id, n])),
+      moved: new Set(["one"]),
+    });
+    expect(routed).toBe(edge);
+  });
+});
+
 describe("line-of-sight smoothing", () => {
   it("collapses a clear path to a straight line", () => {
     const grid = buildGrid({ x: 0, y: 0, w: 400, h: 200 }, []);

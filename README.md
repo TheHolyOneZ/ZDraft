@@ -230,6 +230,8 @@ ghost to snap the node back.**
   remove it.
 - **Drag an edge label** to nudge it out of the way. Double-click puts it back.
 - Edges reroute automatically around the nodes you move.
+- An edge to or from a subgraph, like Mermaid's `one --> b`, starts on the
+  subgraph's box and follows it when you move or resize it.
 
 ### Colours
 
@@ -624,6 +626,7 @@ to. Drag its top edge to make it taller.
 | **Save layout as you go** | On, drags and pins are written to the `.zlayout.toml` at once. Off, they wait for `Ctrl+S` with the source. |
 | **Re-render as you type** | Off means the canvas updates on `Ctrl+Enter`. |
 | **Line numbers**, **Wrap long lines** | In the source editor. |
+| **Trim trailing spaces on save** | On, saving removes spaces and tabs from the ends of lines. Markdown files are left alone. |
 | **Layout** | Where the source sits relative to the canvas. |
 | **PlantUML** | Install it, or point at a jar you already have. |
 

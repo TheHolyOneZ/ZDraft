@@ -2847,16 +2847,10 @@ function rerouteEdges(edges, ctx) {
     const manual = ctx.waypoints?.get(edge.id);
     const touched = ctx.moved.has(edge.from) || ctx.moved.has(edge.to) || manual !== void 0 || crossesAny(edge, movedRects, ctx.moved);
     if (!touched) return edge;
-    const from = ctx.nodes.get(edge.from);
-    const to = ctx.nodes.get(edge.to);
+    const from = endpoint(edge.from, ctx);
+    const to = endpoint(edge.to, ctx);
     if (!from || !to) return edge;
-    let routed = edge.from === edge.to ? selfLoopRoute(from.rect) : directRoute(
-      from.rect,
-      boundaryFor(from.shape),
-      to.rect,
-      boundaryFor(to.shape),
-      manual ?? []
-    );
+    let routed = edge.from === edge.to ? selfLoopRoute(from.rect) : directRoute(from.rect, from.shape, to.rect, to.shape, manual ?? []);
     if (edge.from !== edge.to && !manual?.length) {
       const blockers = [...ctx.nodes.values()].filter(
         (n4) => n4.id !== edge.from && n4.id !== edge.to
@@ -2866,11 +2860,11 @@ function rerouteEdges(edges, ctx) {
       if (blockers.some((n4) => segmentIntersectsRect(start, end, n4.rect))) {
         const g = gridFor();
         if (g) {
-          setRectBlocked(g, from.rect, 0);
-          setRectBlocked(g, to.rect, 0);
+          if (from.node) setRectBlocked(g, from.rect, 0);
+          if (to.node) setRectBlocked(g, to.rect, 0);
           const path = routeOrthogonal(g, start, end);
-          setRectBlocked(g, from.rect, 1);
-          setRectBlocked(g, to.rect, 1);
+          if (from.node) setRectBlocked(g, from.rect, 1);
+          if (to.node) setRectBlocked(g, to.rect, 1);
           if (path && path.length >= 2) {
             routed = {
               route: { kind: "poly", points: path },
@@ -2890,6 +2884,12 @@ function rerouteEdges(edges, ctx) {
       label: edge.label ? { ...edge.label, at: labelAnchor(routed.route) } : void 0
     };
   });
+}
+function endpoint(id, ctx) {
+  const node = ctx.nodes.get(id);
+  if (node) return { rect: node.rect, shape: boundaryFor(node.shape), node: true };
+  const cluster = ctx.clusters?.get(id);
+  return cluster ? { rect: cluster, shape: boundaryFor("rect"), node: false } : null;
 }
 function labelAnchor(route) {
   const pts = route.points;
@@ -3001,10 +3001,16 @@ function applyPins(scene, layout) {
     }
   }
   const clusters = refitClusters(scene, nodes, moved, sized);
+  const before = new Map(scene.clusters.map((c) => [c.id, c.rect]));
+  const routeMoved = new Set(moved);
+  for (const cluster of clusters) {
+    if (!sameRect(before.get(cluster.id), cluster.rect)) routeMoved.add(cluster.id);
+  }
   const nodeMap = new Map(nodes.map((n4) => [n4.id, n4]));
   let edges = rerouteEdges(scene.edges, {
     nodes: nodeMap,
-    moved,
+    clusters: new Map(clusters.map((c) => [c.id, c.rect])),
+    moved: routeMoved,
     waypoints,
     bounds: scene.bounds
   });
@@ -3019,6 +3025,9 @@ function applyPins(scene, layout) {
     orphans,
     diagnostics
   };
+}
+function sameRect(a, b) {
+  return a !== void 0 && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 function sizedRect(pin, size) {
   const w = Math.max(size[0], 1);

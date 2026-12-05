@@ -107,6 +107,38 @@ describe("sceneAtStep, on a graph", () => {
     expect(visible(scene, steps, 0).clusters).toHaveLength(0);
     expect(visible(scene, steps, 1).clusters).toHaveLength(1);
   });
+
+  it("draws an edge to a subgraph once the subgraph is on stage", () => {
+    const scene: GraphScene = {
+      family: "graph",
+      engine: "mermaid",
+      diagramType: "flowchart",
+      direction: "LR",
+      nodes: [
+        { id: "b", body: { kind: "label", text: "b" }, shape: "rect", rect: { x: 300, y: 40, w: 40, h: 20 }, fingerprint: "b" },
+        { id: "a1", body: { kind: "label", text: "a1" }, shape: "rect", rect: { x: 20, y: 40, w: 40, h: 20 }, fingerprint: "a1", parent: "one" },
+      ],
+      clusters: [{ id: "one", rect: { x: 0, y: 0, w: 80, h: 100 } }],
+      edges: [
+        {
+          id: "one->b",
+          from: "one",
+          to: "b",
+          route: { kind: "poly", points: [{ x: 80, y: 50 }, { x: 300, y: 50 }] },
+          startArrow: "none",
+          endArrow: "arrow",
+        },
+      ],
+      bounds: { x: 0, y: 0, w: 340, h: 100 },
+    };
+    const steps = [
+      { title: "b", reveal: ["b"] },
+      { title: "a1", reveal: ["a1"] },
+    ];
+
+    expect(visible(scene, steps, 0).edges).toHaveLength(0);
+    expect(visible(scene, steps, 1).edges.map((e) => e.id)).toEqual(["one->b"]);
+  });
 });
 
 describe("revealSteps, on a sequence", () => {

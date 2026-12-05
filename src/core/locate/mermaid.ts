@@ -1,4 +1,4 @@
-import type { Compartment, Family, NodeShape, SourceRange } from "../model/scene";
+import type { ArrowKind, Compartment, Family, NodeShape, SourceRange } from "../model/scene";
 import { edgeId } from "../model/scene";
 import type { LocateIndex } from "./types";
 
@@ -97,6 +97,8 @@ export interface ParsedEdge {
   thick: boolean;
   arrowEnd: boolean;
   arrowStart: boolean;
+  startHead?: ArrowKind;
+  endHead?: ArrowKind;
   range: SourceRange;
 }
 
@@ -142,7 +144,7 @@ function cleanLabel(raw: string): string {
     .trim();
 }
 
-const ID_RE = /[A-Za-z0-9_À-￿][\w\-.À-￿]*/y;
+const ID_RE = /[A-Za-z0-9_À-￿](?:[\w.À-￿]|-(?=[^>\-.]))*/y;
 
 export interface MermaidModel {
   type: string;
@@ -258,6 +260,14 @@ function parseSubgraphHeader(rest: string, offset: number): ParsedSubgraph | nul
   return { id: bare, title: bare, range: { from: offset, to: offset + bare.length + 9 }, members: [] };
 }
 
+interface LinkToken {
+  dashed: boolean;
+  thick: boolean;
+  startHead: ArrowKind;
+  endHead: ArrowKind;
+  label?: string;
+}
+
 function parseStatement(
   line: string,
   lineOffset: number,
@@ -267,10 +277,12 @@ function parseStatement(
 ): void {
   let i = 0;
 
-  let pending: string[] = [];
-  let link: { dashed: boolean; thick: boolean; arrowEnd: boolean; arrowStart: boolean; label?: string } | null =
-    null;
+  let sources: string[] = [];
+  let group: string[] = [];
+  let joining = false;
+  let link: LinkToken | null = null;
   const statementFrom = lineOffset + (line.length - line.trimStart().length);
+  const statementTo = lineOffset + line.trimEnd().length;
 
   while (i < line.length) {
     const ch = line[i]!;
@@ -281,12 +293,23 @@ function parseStatement(
     }
 
     if (ch === "&") {
+      joining = true;
       i++;
+      continue;
+    }
+
+    if (line.startsWith(":::", i)) {
+      ID_RE.lastIndex = i + 3;
+      const cls = ID_RE.exec(line);
+      i = cls && cls.index === i + 3 ? i + 3 + cls[0].length : i + 3;
       continue;
     }
 
     const linkMatch = matchLink(line, i);
     if (linkMatch) {
+      sources = group;
+      group = [];
+      joining = false;
       link = linkMatch.link;
       i = linkMatch.next;
       continue;
@@ -299,80 +322,120 @@ function parseStatement(
     }
 
     i = node.next;
+    const id = node.parsed.id;
 
-    const existing = model.nodes.get(node.parsed.id);
+    const existing = model.nodes.get(id);
     if (!existing || (existing.shape === "rect" && existing.label === existing.id && node.hadBrackets)) {
-      model.nodes.set(node.parsed.id, node.parsed);
+      model.nodes.set(id, node.parsed);
     }
 
     for (const sub of openSubgraphs) {
-      if (!sub.members.includes(node.parsed.id)) sub.members.push(node.parsed.id);
+      if (!sub.members.includes(id)) sub.members.push(id);
     }
 
-    if (link && pending.length > 0) {
-      for (const from of pending) {
-        const key = `${from}->${node.parsed.id}`;
-        const ordinal = pairSeen.get(key) ?? 0;
-        pairSeen.set(key, ordinal + 1);
-        model.edges.push({
-          from,
-          to: node.parsed.id,
-          label: link.label,
-          dashed: link.dashed,
-          thick: link.thick,
-          arrowEnd: link.arrowEnd,
-          arrowStart: link.arrowStart,
-          range: { from: statementFrom, to: lineOffset + line.trimEnd().length },
-        });
-      }
-      pending = [node.parsed.id];
+    if (group.length > 0 && !joining) {
+      sources = [];
       link = null;
-    } else {
-      pending = link ? [node.parsed.id] : [...pending, node.parsed.id];
-      if (!link && pending.length > 2) pending = [node.parsed.id];
+      group = [];
+    }
+    group.push(id);
+    joining = false;
+
+    if (!link) continue;
+
+    for (const from of sources) {
+      const key = `${from}->${id}`;
+      pairSeen.set(key, (pairSeen.get(key) ?? 0) + 1);
+      model.edges.push({
+        from,
+        to: id,
+        label: link.label,
+        dashed: link.dashed,
+        thick: link.thick,
+        arrowEnd: link.endHead !== "none",
+        arrowStart: link.startHead !== "none",
+        startHead: link.startHead,
+        endHead: link.endHead,
+        range: { from: statementFrom, to: statementTo },
+      });
     }
   }
 }
 
-function matchLink(
-  line: string,
-  i: number,
-): { link: { dashed: boolean; thick: boolean; arrowEnd: boolean; arrowStart: boolean; label?: string }; next: number } | null {
-  const re = /^(<?(?:-{2,}|-\.+-|={2,}|~{3,})>?|<-{2,}>?)/;
-  const rest = line.slice(i);
-  const m = re.exec(rest);
-  if (!m) return null;
+const HEADS: Readonly<Record<string, ArrowKind>> = { "<": "arrow", ">": "arrow", x: "cross", o: "dot" };
 
-  const op = m[1]!;
-  let next = i + op.length;
-  let label: string | undefined;
+function headOf(mark: string | undefined): ArrowKind {
+  return (mark && HEADS[mark]) || "none";
+}
 
-  if (line[next] === "|") {
-    const close = line.indexOf("|", next + 1);
-    if (close > 0) {
-      label = cleanLabel(line.slice(next + 1, close));
-      next = close + 1;
+const LINKS: ReadonlyArray<{ re: RegExp; dashed: boolean; thick: boolean }> = [
+  { re: /([xo<]?)--+([-xo>])/y, dashed: false, thick: false },
+  { re: /([xo<]?)==+([=xo>])/y, dashed: false, thick: true },
+  { re: /([xo<]?)-?\.+-([xo>]?)/y, dashed: true, thick: false },
+  { re: /()~~~+()/y, dashed: false, thick: false },
+];
+
+const OPENERS: ReadonlyArray<{ re: RegExp; close: RegExp; dashed: boolean; thick: boolean }> = [
+  { re: /([xo<]?)--/y, close: /--+([-xo>])/g, dashed: false, thick: false },
+  { re: /([xo<]?)==/y, close: /==+([=xo>])/g, dashed: false, thick: true },
+  { re: /([xo<]?)-\./y, close: /-?\.+-([xo>]?)/g, dashed: true, thick: false },
+];
+
+function matchLink(line: string, i: number): { link: LinkToken; next: number } | null {
+  for (const form of LINKS) {
+    form.re.lastIndex = i;
+    const m = form.re.exec(line);
+    if (!m) continue;
+
+    let next = i + m[0].length;
+    let label: string | undefined;
+
+    let at = next;
+    while (at < line.length && /\s/.test(line[at]!)) at++;
+    if (line[at] === "|") {
+      const close = line.indexOf("|", at + 1);
+      if (close > 0) {
+        label = cleanLabel(line.slice(at + 1, close));
+        next = close + 1;
+      }
     }
-  } else {
-    const tail = line.slice(next);
-    const inline = /^\s*((?:[^-=~<>|]|<br\s*\/?>)+?)\s*((?:-{2,}|={2,})>?)/i.exec(tail);
-    if (inline && !op.endsWith(">")) {
-      label = cleanLabel(inline[1]!);
-      next += inline[0]!.length;
-    }
+
+    return {
+      link: {
+        dashed: form.dashed,
+        thick: form.thick,
+        startHead: headOf(m[1]),
+        endHead: headOf(m[2]),
+        label,
+      },
+      next,
+    };
   }
 
-  return {
-    link: {
-      dashed: op.includes("."),
-      thick: op.includes("="),
+  for (const form of OPENERS) {
+    form.re.lastIndex = i;
+    const open = form.re.exec(line);
+    if (!open) continue;
 
-      arrowEnd: op.endsWith(">"),
-      arrowStart: op.startsWith("<"),
-      label,
-    },
-    next,
-  };
+    const textFrom = i + open[0].length;
+    form.close.lastIndex = textFrom;
+    const close = form.close.exec(line);
+    if (!close) continue;
+
+    const text = cleanLabel(line.slice(textFrom, close.index));
+    return {
+      link: {
+        dashed: form.dashed,
+        thick: form.thick,
+        startHead: headOf(open[1]),
+        endHead: headOf(close[1]),
+        label: text || undefined,
+      },
+      next: close.index + close[0].length,
+    };
+  }
+
+  return null;
 }
 
 function matchNode(

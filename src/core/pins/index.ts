@@ -120,10 +120,17 @@ export function applyPins(scene: GraphScene, layout: Layout | null | undefined):
 
   const clusters = refitClusters(scene, nodes, moved, sized);
 
+  const before = new Map(scene.clusters.map((c) => [c.id, c.rect]));
+  const routeMoved = new Set(moved);
+  for (const cluster of clusters) {
+    if (!sameRect(before.get(cluster.id), cluster.rect)) routeMoved.add(cluster.id);
+  }
+
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   let edges: GraphEdge[] = rerouteEdges(scene.edges, {
     nodes: nodeMap,
-    moved,
+    clusters: new Map(clusters.map((c) => [c.id, c.rect])),
+    moved: routeMoved,
     waypoints,
 
     bounds: scene.bounds,
@@ -141,6 +148,10 @@ export function applyPins(scene: GraphScene, layout: Layout | null | undefined):
     orphans,
     diagnostics,
   };
+}
+
+function sameRect(a: Rect | undefined, b: Rect): boolean {
+  return a !== undefined && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 function sizedRect(pin: Pin, size: readonly [number, number]): Rect {

@@ -11,3 +11,7 @@ export function toLf(source: string): string {
 export function withEol(source: string, eol: Eol): string {
   return eol === "\n" ? source : source.replace(/\n/g, "\r\n");
 }
+
+export function trimTrailingSpaces(source: string): string {
+  return source.replace(/[ \t]+$/gm, "");
+}

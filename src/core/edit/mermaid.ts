@@ -70,7 +70,7 @@ export function idOccurrences(source: string, id: string): SourceRange[] {
   const out: SourceRange[] = [];
 
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(^|[^\\w.-])(${escaped})(?![\\w.-])`, "g");
+  const pattern = new RegExp(`(^|[^\\w.-]|--|[-.]\\.-)(${escaped})(?![\\w.]|-(?=[^>\\-.]))`, "g");
 
   for (const match of text.matchAll(pattern)) {
     const from = match.index + match[1]!.length;
