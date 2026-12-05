@@ -7,7 +7,7 @@ import { plantumlAdapter } from "../core/engines/plantuml";
 import type { EngineAdapter } from "../core/engines/types";
 import type { Point, Rect } from "../core/model/geometry";
 import { rectCenter, snapPoint } from "../core/model/geometry";
-import { detectEol, toLf, withEol, type Eol } from "../core/eol";
+import { detectEol, toLf, trimTrailingSpaces, withEol, type Eol } from "../core/eol";
 import type { Diagnostic, EngineId, NodeShape, Scene } from "../core/model/scene";
 import { isGraph, nodesIn } from "../core/model/scene";
 import {
@@ -293,6 +293,15 @@ export const useDocumentStore = create<DocumentState>()((set, get) => {
     if (exists === sidecarOnDisk || get().path !== path) return;
     sidecarOnDisk = exists;
     useWorkspaceStore.getState().refresh();
+  };
+
+  const sourceToSave = (): string => {
+    const { source, name, blocks, stale } = get();
+    if (!useSettingsStore.getState().trimOnSave || blocks.length > 0 || isMarkdown(name)) return source;
+
+    const trimmed = trimTrailingSpaces(source);
+    if (trimmed !== source) get().setSource(trimmed, !stale);
+    return trimmed;
   };
 
   const composedSidecar = (): Sidecar => {
@@ -583,10 +592,10 @@ export const useDocumentStore = create<DocumentState>()((set, get) => {
     },
 
     saveSource: async () => {
-      const { path, source, eol } = get();
+      const { path, eol } = get();
       if (!path) return;
 
-      await api.writeFile(path, withEol(source, eol));
+      await api.writeFile(path, withEol(sourceToSave(), eol));
       set({ dirty: false });
 
       if (get().layoutDirty) {
@@ -597,7 +606,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => {
     },
 
     saveAs: async (target) => {
-      const { path, source, eol, conflict } = get();
+      const { path, eol, conflict } = get();
       if (path && samePath(path, target)) {
         await get().saveSource();
         return;
@@ -610,7 +619,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => {
       saveTimer = null;
 
       const sidecar = composedSidecar();
-      await api.writeFile(target, withEol(source, eol));
+      await api.writeFile(target, withEol(sourceToSave(), eol));
 
       const original = path ? await api.readFile(path).catch(() => null) : null;
       if (original?.layoutText) await api.resolveLayoutConflict(target, original.layoutText);

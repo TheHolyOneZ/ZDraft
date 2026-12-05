@@ -196,7 +196,7 @@ function buildEdges(
   byId: ReadonlyMap<string, { rect: Rect }>,
   locate: LocateIndex,
 ): GraphEdge[] {
-  const known = new Set(byId.keys());
+  const known = new Set([...byId.keys(), ...geo.clusters.map((c) => c.id)]);
   const pairSeen = new Map<string, number>();
 
   const unclaimed = [...model.edges];
@@ -225,8 +225,8 @@ function buildEdges(
         to,
         route: { kind: "poly", points: read.points },
         arrowEnd: read.points[read.points.length - 1],
-        startArrow: parsed?.arrowStart ? "arrow" : "none",
-        endArrow: parsed ? arrowFor(parsed) : "arrow",
+        startArrow: parsed?.startHead ?? (parsed?.arrowStart ? "arrow" : "none"),
+        endArrow: parsed ? (parsed.endHead ?? arrowFor(parsed)) : "arrow",
         label: labelText ? { text: labelText, at: labelAt } : undefined,
         style:
           parsed && (parsed.dashed || parsed.thick)
@@ -342,7 +342,7 @@ export const mermaidAdapter: EngineAdapter = {
       diagnostics.push({ severity: "info", message: "This diagram has no nodes yet." });
     }
 
-    const drawn = new Set(geo.nodes.map((n) => n.id));
+    const drawn = new Set([...geo.nodes.map((n) => n.id), ...model.subgraphs.map((s) => s.id)]);
     const missing = [...model.nodes.keys()].filter((id) => !drawn.has(id));
     if (missing.length > 0 && geo.nodes.length > 0) {
       diagnostics.push({

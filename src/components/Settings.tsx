@@ -186,6 +186,13 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
               <Checkbox checked={s.editorWrap} onChange={(v) => s.set("editorWrap", v)} />
             </Field>
 
+            <Field
+              label="Trim trailing spaces on save"
+              description="Spaces and tabs at the end of a line are removed when the file is saved. Markdown files are left as they are."
+            >
+              <Switch checked={s.trimOnSave} onChange={(v) => s.set("trimOnSave", v)} />
+            </Field>
+
             <Field label="Layout" description="Where the source sits relative to the canvas.">
               <SegmentedControl
                 aria-label="Split layout"

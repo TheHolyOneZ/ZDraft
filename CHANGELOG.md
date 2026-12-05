@@ -4,6 +4,41 @@ Every release of ZDraft, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] — 2026-12-05
+
+Mermaid edges now draw the way Mermaid reads them, and saving cleans up the
+ends of lines.
+
+### Fixed
+
+- **Dotted and thick lines keep their style** ([#10]). A space between the
+  arrow and its label, as in `a -.-> |"c"| b`, or no spaces at all, as in
+  `a-.->b`, made ZDraft lose track of the edge, so the canvas drew a plain line
+  with one arrow. `-->`, `<-->`, `-.->`, `<-.->`, `==>`, `<==>`, `---`, `===`
+  and `-.-` now draw the same with or without spaces and with or without a
+  `|label|`.
+- A label written inside the link, like `a -- yes --> b` or `a -. yes .-> b`,
+  now gets its arrowhead, and the dotted one keeps its dots.
+- `--x` and `--o` draw a cross and a circle at the end instead of adding nodes
+  called `x` and `o`.
+- `a --> b & c` connects `a` to both, `a:::hot --> b` no longer reads `hot` as
+  a node, and an id with a dash in it, like `my-node-->b`, stays one id.
+- Renaming a node also finds it where it sits right against a link, as in
+  `a-->b`.
+- **Edges to and from a subgraph** ([#9]). In `one --> b`, where `one` is a
+  subgraph, the edge was matched to the wrong node and not drawn. It now runs
+  from the subgraph's box, keeps its line style, follows the box when you drag
+  or resize it, and appears in presentation mode once the subgraph is on
+  stage. The subgraph is no longer counted as a declared node that did not
+  render.
+
+### Added
+
+- **Trim trailing spaces on save** ([#11]), under Settings → Editor and on by
+  default. `Ctrl+S` and **Save as…** remove spaces and tabs from the ends of
+  lines, and the cursor stays where it was. Markdown files are left alone,
+  because two spaces at the end of a line are a line break there.
+
 ## [0.6.1] — 2026-12-01
 
 A small release: exports now start next to the diagram.
@@ -167,6 +202,10 @@ First public release.
 [#6]: https://github.com/TheHolyOneZ/ZDraft/issues/6
 [#7]: https://github.com/TheHolyOneZ/ZDraft/issues/7
 [#8]: https://github.com/TheHolyOneZ/ZDraft/issues/8
+[#9]: https://github.com/TheHolyOneZ/ZDraft/issues/9
+[#10]: https://github.com/TheHolyOneZ/ZDraft/issues/10
+[#11]: https://github.com/TheHolyOneZ/ZDraft/issues/11
+[0.6.2]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.4.0...v0.5.0

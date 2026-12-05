@@ -123,11 +123,13 @@ function graphAtStep(scene: GraphScene, shown: ReadonlySet<string>): GraphScene 
     nodes.some((n) => inCluster(scene, n.parent, cluster.id)),
   );
 
+  const visible = new Set([...shown, ...clusters.map((c) => c.id)]);
+
   return {
     ...scene,
     nodes,
 
-    edges: scene.edges.filter((e) => shown.has(e.from) && shown.has(e.to)),
+    edges: scene.edges.filter((e) => visible.has(e.from) && visible.has(e.to)),
     clusters,
   };
 }

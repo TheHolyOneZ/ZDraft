@@ -35,6 +35,7 @@ interface SettingsState {
   dimUnrelated: boolean;
   editorWrap: boolean;
   lineNumbers: boolean;
+  trimOnSave: boolean;
 
   plantumlJar: string;
 
@@ -64,6 +65,7 @@ type SettingsToggles = Pick<
   | "dimUnrelated"
   | "editorWrap"
   | "lineNumbers"
+  | "trimOnSave"
 >;
 
 const SPLIT_ORDER: SplitMode[] = ["vertical", "horizontal", "canvas"];
@@ -84,6 +86,7 @@ const DEFAULTS = {
   dimUnrelated: true,
   editorWrap: true,
   lineNumbers: true,
+  trimOnSave: true,
   plantumlJar: "",
   diagnosticsHeight: 96,
 } as const satisfies Partial<SettingsState>;
@@ -107,6 +110,7 @@ export const useSettingsStore = create<SettingsState>()(
       dimUnrelated: true,
       editorWrap: true,
       lineNumbers: true,
+      trimOnSave: true,
       plantumlJar: "",
       diagnosticsHeight: 96,
 
