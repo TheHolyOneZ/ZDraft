@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseSequence } from "../locate/sequence";
+import { locateSequence, parseSequence } from "../locate/sequence";
 import { themeByName } from "../theme";
 import { layoutSequence, messageId, orderLifelines } from "./layout";
 
@@ -243,5 +243,25 @@ describe("multi-line message labels", () => {
     expect(double.messages[1]!.y - double.messages[0]!.y).toBe(
       single.messages[1]!.y - single.messages[0]!.y,
     );
+  });
+});
+
+describe("layoutSequence — messages and the editor", () => {
+  it("gives every message the same id the editor index uses for its line", () => {
+    const source = `sequenceDiagram
+  A->>B: hi
+  B-->>A: ok
+  A->>B: again
+  A->>A: self`;
+    const index = locateSequence(source);
+    const scene = lay(source);
+
+    expect(scene.messages.map((m) => m.id)).toEqual([...index.edges.keys()]);
+    for (const message of scene.messages) {
+      expect(source.slice(index.edges.get(message.id)!.from, index.edges.get(message.id)!.to)).toBe(
+        source.slice(message.sourceRange!.from, message.sourceRange!.to),
+      );
+    }
+    expect(index.edges.has("A->B#1")).toBe(true);
   });
 });

@@ -4,6 +4,28 @@ Every release of ZDraft, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.3] — 2026-12-11
+
+Clicking an edge on the canvas now shows its line in the source, the same way
+clicking a node does.
+
+### Fixed
+
+- **Clicking an edge highlights its source line** ([#12]). Clicking a node
+  jumped the editor to its line, but clicking an edge, its label or a message
+  in a sequence diagram only selected it on the canvas. Now the editor jumps to
+  the edge's line and flashes it, in Mermaid, Graphviz, D2 and PlantUML.
+- It works the other way too: put the cursor on an edge's line, away from the
+  node names, and that edge is selected on the canvas.
+- In a Markdown file, clicking a node in a Mermaid block did not find its line
+  in the editor. Nodes and edges in diagram blocks inside Markdown now jump to
+  the right place.
+
+### Changed
+
+- Edges show a pointer and a soft highlight when the mouse is over them, so
+  it's clear they can be clicked.
+
 ## [0.6.2] — 2026-12-05
 
 Mermaid edges now draw the way Mermaid reads them, and saving cleans up the
@@ -205,6 +227,8 @@ First public release.
 [#9]: https://github.com/TheHolyOneZ/ZDraft/issues/9
 [#10]: https://github.com/TheHolyOneZ/ZDraft/issues/10
 [#11]: https://github.com/TheHolyOneZ/ZDraft/issues/11
+[#12]: https://github.com/TheHolyOneZ/ZDraft/issues/12
+[0.6.3]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.5.0...v0.6.0

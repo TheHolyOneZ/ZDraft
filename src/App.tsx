@@ -23,12 +23,11 @@ import { Titlebar } from "./components/Titlebar";
 import { Tour } from "./components/Tour";
 import { TopBar } from "./components/TopBar";
 import { Splitter, Toasts } from "./components/ui";
-import { edgeAt, idAt } from "./core/locate/types";
-import type { SourceRange } from "./core/model/scene";
 import type { AnnotationKind } from "./core/sidecar/types";
 import { themeByName } from "./core/theme";
 import { saveAsDialog } from "./lib/saveAs";
 import { api, appWindow, isTauri } from "./lib/tauri";
+import { useSourceLink } from "./lib/useSourceLink";
 import { adapterFor, useDocumentStore } from "./store/useDocumentStore";
 import { useHistoryStore } from "./store/useHistoryStore";
 import { useSettingsStore } from "./store/useSettingsStore";
@@ -84,7 +83,6 @@ export default function App() {
   const name = useDocumentStore((s) => s.name);
   const dirty = useDocumentStore((s) => s.dirty || s.layoutDirty);
   const layoutTheme = useDocumentStore((s) => s.layout.theme);
-  const selection = useDocumentStore((s) => s.selection);
   const setSource = useDocumentStore((s) => s.setSource);
   const select = useDocumentStore((s) => s.select);
   const openSample = useDocumentStore((s) => s.openSample);
@@ -102,7 +100,7 @@ export default function App() {
     [],
   );
 
-  const [locate, setLocate] = useState<SourceRange | null>(null);
+  const { locate, goTo, onCursor } = useSourceLink();
   const [newOpen, setNewOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -183,41 +181,6 @@ export default function App() {
       void unlisten.then((fn) => fn());
     };
   }, []);
-
-  const index = useMemo(() => adapterFor(engine).locate(source), [engine, source]);
-
-  const indexRef = useRef(index);
-  indexRef.current = index;
-
-  const fromEditor = useRef(false);
-
-  useEffect(() => {
-    if (fromEditor.current) {
-      fromEditor.current = false;
-      return;
-    }
-    if (selection.size !== 1) return;
-
-    const id = [...selection][0]!;
-    const range = indexRef.current.nodes.get(id);
-    if (range) setLocate({ ...range });
-  }, [selection]);
-
-  const onCursor = useCallback(
-    (offset: number) => {
-      const current = indexRef.current;
-      const id = idAt(current, offset) ?? edgeAt(current, offset);
-      if (!id) return;
-
-      const selected = useDocumentStore.getState().selection;
-      if (selected.size === 1 && selected.has(id)) return;
-      if (current.nodes.has(id)) {
-        fromEditor.current = true;
-        select([id], false);
-      }
-    },
-    [select],
-  );
 
   const pickFolder = useCallback(async () => {
     if (!isTauri()) return;
@@ -359,8 +322,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [cycleSplit, toggleSidebar, toggleZen, select, saveSource, undo, redo]);
-
-  const goTo = useCallback((range: SourceRange) => setLocate({ ...range }), []);
 
   const showEditor = splitMode !== "canvas" && !zenMode;
   const horizontal = splitMode === "horizontal";

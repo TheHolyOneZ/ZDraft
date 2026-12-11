@@ -43,6 +43,15 @@ export function edgeAt(index: LocateIndex, offset: number): string | undefined {
 
 export const EMPTY_INDEX: LocateIndex = { nodes: new Map(), edges: new Map() };
 
+export function shiftIndex(index: LocateIndex, by: number): LocateIndex {
+  if (by === 0) return index;
+
+  const shift = (ranges: ReadonlyMap<string, SourceRange>) =>
+    new Map([...ranges].map(([id, range]) => [id, { from: range.from + by, to: range.to + by }]));
+
+  return { nodes: shift(index.nodes), edges: shift(index.edges) };
+}
+
 export function lineColumnAt(source: string, offset: number): { line: number; column: number } {
   let line = 1;
   let lineStart = 0;

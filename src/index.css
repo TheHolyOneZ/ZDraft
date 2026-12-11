@@ -8,7 +8,6 @@
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-
 :root,
 html[data-theme="drafting"] {
   --canvas: #0e1116;
@@ -28,7 +27,6 @@ html[data-theme="drafting"] {
   --accent-line: rgba(56, 189, 248, 0.45);
   --accent-text: #04121a;
 
-
   --pin: #fbbf24;
   --pin-soft: rgba(251, 191, 36, 0.14);
 
@@ -38,7 +36,6 @@ html[data-theme="drafting"] {
 
   --row-hover: rgba(255, 255, 255, 0.035);
 
-
   --selection: rgba(56, 189, 248, 0.22);
   --row-selected: rgba(56, 189, 248, 0.1);
 
@@ -46,11 +43,9 @@ html[data-theme="drafting"] {
   --control: #1a2029;
   --control-hover: #222a35;
 
-
   --grid: rgba(147, 161, 177, 0.05);
   --grid-strong: rgba(147, 161, 177, 0.09);
   --canvas-bg: #0b0e13;
-
 
   --glass-base: rgba(21, 26, 33, 0.96);
   --glass-fill: rgba(255, 255, 255, 0.045);
@@ -64,7 +59,6 @@ html[data-theme="drafting"] {
 
   color-scheme: dark;
 }
-
 
 html[data-theme="blueprint"] {
   --canvas: #0b1d33;
@@ -93,14 +87,12 @@ html[data-theme="blueprint"] {
 
   --row-hover: rgba(255, 255, 255, 0.05);
 
-
   --selection: rgba(103, 232, 249, 0.24);
   --row-selected: rgba(103, 232, 249, 0.12);
 
   --focus: rgba(103, 232, 249, 0.5);
   --control: #133054;
   --control-hover: #1a3d68;
-
 
   --grid: rgba(103, 232, 249, 0.08);
   --grid-strong: rgba(103, 232, 249, 0.14);
@@ -118,7 +110,6 @@ html[data-theme="blueprint"] {
 
   color-scheme: dark;
 }
-
 
 html[data-theme="paper"] {
   --canvas: #faf9f6;
@@ -147,7 +138,6 @@ html[data-theme="paper"] {
 
   --row-hover: rgba(0, 0, 0, 0.035);
 
-
   --selection: rgba(3, 105, 161, 0.16);
   --row-selected: rgba(3, 105, 161, 0.09);
 
@@ -171,7 +161,6 @@ html[data-theme="paper"] {
 
   color-scheme: light;
 }
-
 
 html[data-theme="contrast"] {
   --canvas: #000000;
@@ -200,7 +189,6 @@ html[data-theme="contrast"] {
 
   --row-hover: rgba(255, 255, 255, 0.09);
 
-
   --selection: rgba(125, 211, 252, 0.35);
   --row-selected: rgba(125, 211, 252, 0.2);
 
@@ -225,10 +213,8 @@ html[data-theme="contrast"] {
   color-scheme: dark;
 }
 
-
 * {
   box-sizing: border-box;
-
 
   outline: none;
 }
@@ -251,7 +237,6 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 
-
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
@@ -265,11 +250,9 @@ textarea,
   -webkit-user-select: text;
 }
 
-
 .tnum {
   font-variant-numeric: tabular-nums;
 }
-
 
 .tour-kbd {
   display: inline-flex;
@@ -286,7 +269,6 @@ textarea,
   font-size: 10.5px;
   line-height: 1.5;
 }
-
 
 * {
   scrollbar-width: thin;
@@ -318,19 +300,14 @@ textarea,
   background: transparent;
 }
 
-
 .glass {
-
-
   background: linear-gradient(var(--glass-fill), var(--glass-fill)), var(--glass-base);
   backdrop-filter: blur(24px) saturate(140%) brightness(1.05);
   -webkit-backdrop-filter: blur(24px) saturate(140%) brightness(1.05);
   border: 1px solid var(--glass-edge);
 
-
   box-shadow: inset 0 1px 0 var(--glass-top), var(--shadow-3);
 }
-
 
 .focus-ring:focus-visible,
 button:focus-visible,
@@ -342,12 +319,10 @@ textarea:focus-visible {
   border-radius: 6px;
 }
 
-
 [data-cmdk-input]:focus-visible,
 .no-focus-ring:focus-visible {
   box-shadow: none;
 }
-
 
 @keyframes shimmer {
   from {
@@ -363,7 +338,6 @@ textarea:focus-visible {
     transform: rotate(360deg);
   }
 }
-
 
 .spin {
   animation: spin 900ms linear infinite;
@@ -382,8 +356,6 @@ textarea:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-
   *,
   *::before,
   *::after {
@@ -404,7 +376,6 @@ textarea:focus-visible {
   }
 }
 
-
 .drafting-grid {
   background-color: var(--canvas-bg);
   background-image:
@@ -421,7 +392,6 @@ textarea:focus-visible {
 
 .canvas-surface {
   cursor: default;
-
 
   user-select: none;
   -webkit-user-select: none;
@@ -440,11 +410,18 @@ textarea:focus-visible {
   cursor: grabbing;
 }
 
-
 .node-hit {
   cursor: grab;
 }
 .node-hit[data-dragging="true"] {
   cursor: grabbing;
 }
-
+.canvas-surface [data-edge],
+.canvas-surface [data-message] {
+  cursor: pointer;
+}
+.canvas-surface [data-edge]:hover > .edge-hit,
+.canvas-surface [data-message]:hover > .edge-hit {
+  stroke: var(--accent);
+  stroke-opacity: 0.16;
+}
