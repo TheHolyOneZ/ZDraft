@@ -177,16 +177,17 @@ viewer rather than an error.
 
 The two panes are wired together in both directions.
 
-- **Click a node** and the cursor jumps to the line that declares it, and
-  flashes it.
-- **Move the cursor** in the source and the matching node highlights on the
-  canvas.
+- **Click a node, an edge or a sequence message** and the cursor jumps to the
+  line that declares it, and flashes it.
+- **Move the cursor** in the source and the matching node or edge highlights
+  on the canvas.
 - **`/`** searches nodes by name or label and jumps to one.
 - The **Outline** in the left rail lists every node in the file; clicking one
   does the same.
 
-It works in all four languages — none of which hand back source positions, so
-ZDraft scans for them itself.
+It works in all four languages, and in diagram blocks inside a Markdown file.
+None of the languages hand back source positions, so ZDraft scans for them
+itself.
 
 Line breaks come through the way each language writes them — `<br/>` in
 Mermaid, `\n` in Graphviz — on nodes, **edge labels**, subgraph titles and

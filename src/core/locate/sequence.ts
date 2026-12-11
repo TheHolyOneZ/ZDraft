@@ -1,4 +1,4 @@
-import type { MessageKind, SourceRange } from "../model/scene";
+import { edgeId, type MessageKind, type SourceRange } from "../model/scene";
 
 export interface ParsedParticipant {
   id: string;
@@ -249,9 +249,13 @@ export function locateSequence(source: string): {
 
   for (const participant of model.participants) nodes.set(participant.id, participant.range);
 
-  let ordinal = 0;
+  const pairSeen = new Map<string, number>();
   for (const event of model.events) {
-    if (event.kind === "message") edges.set(`m${ordinal++}`, event.range);
+    if (event.kind !== "message") continue;
+    const key = `${event.from}->${event.to}`;
+    const ordinal = pairSeen.get(key) ?? 0;
+    pairSeen.set(key, ordinal + 1);
+    edges.set(edgeId(event.from, event.to, ordinal), event.range);
   }
 
   return { nodes, edges };
