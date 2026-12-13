@@ -109,6 +109,19 @@ describe("useSourceLink", () => {
     expect(text(FLOW)).toBe("b[End]");
   });
 
+  it.each([
+    ["flow.mmd", 'flowchart TD\n  subgraph one["first\nsecond"]\n    a\n  end', "one", 'subgraph one["first\nsecond"]'],
+    ["flow.mmd", 'flowchart TD\n  subgraph "first\nsecond"\n    a\n  end', "subGraph0", 'subgraph "first\nsecond"'],
+    ["flow.mmd", 'flowchart TD\n  a["first\nsecond"] --> b', "a", 'a["first\nsecond"]'],
+    ["shop.mmd", "classDiagram\n  namespace Shop {\n    class A\n  }", "Shop", "namespace Shop"],
+  ] as const)("shows all the lines of a name in %s", (name, source, id, range) => {
+    open(name, source);
+    mount();
+
+    act(() => useDocumentStore.getState().select([id], false));
+    expect(text(source)).toBe(range);
+  });
+
   it("shows the line of a sequence message clicked on the canvas", () => {
     open("seq.mmd", SEQUENCE);
     mount();

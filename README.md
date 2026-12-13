@@ -131,7 +131,9 @@ chooses it for you when you open something.
 | **D2** | `.d2` | ✅ Bundled (WebAssembly) | Containers, classes and SQL tables. Clean modern syntax. |
 | **PlantUML** | `.puml` `.plantuml` `.iuml` | ⚠️ Needs Java | Not bundled — [one click to set up](#plantuml-setup). |
 
-You can rename, relabel, reshape and tune layout in **all four**.
+You can rename, relabel, reshape and tune layout in **all four**. In Mermaid,
+shapes and grouping are for flowcharts; state, class and ER diagrams take new
+names and labels.
 
 ---
 
@@ -177,8 +179,8 @@ viewer rather than an error.
 
 The two panes are wired together in both directions.
 
-- **Click a node, an edge or a sequence message** and the cursor jumps to the
-  line that declares it, and flashes it.
+- **Click a node, a subgraph, an edge or a sequence message** and the cursor
+  jumps to the lines that declare it, and flashes them.
 - **Move the cursor** in the source and the matching node or edge highlights
   on the canvas.
 - **`/`** searches nodes by name or label and jumps to one.
@@ -189,9 +191,14 @@ It works in all four languages, and in diagram blocks inside a Markdown file.
 None of the languages hand back source positions, so ZDraft scans for them
 itself.
 
-Line breaks come through the way each language writes them — `<br/>` in
-Mermaid, `\n` in Graphviz — on nodes, **edge labels**, subgraph titles and
-sequence messages alike, on the canvas and in every export.
+Line breaks come through the way each language writes them — `<br/>`, `\n` or a
+real new line inside the label in Mermaid, `\n` in Graphviz, D2 and PlantUML —
+on nodes, **edge labels**, subgraph titles and sequence messages alike, on the
+canvas and in every export.
+
+To write one from the canvas, select a node, click its label in the bottom bar
+(or **add label** if it has none yet) and press `Shift` `Enter` for a new line.
+`Enter` applies it to your source.
 
 ZDraft also reopens whatever you had open last, at the zoom and position you
 left it, so launching it puts you back where you were rather than at a blank
@@ -667,6 +674,7 @@ typefaces that travel inside the installer.
 | `Ctrl` `Y` | Redo |
 | `Ctrl` `G` | Group the selection into a container |
 | `F2` | Rename the selected node — every reference changes, and the pin follows |
+| `⇧` `⏎` | Start a new line while editing a label in the bottom bar |
 | `Ctrl` `⏎` | Re-render now |
 
 ### The canvas

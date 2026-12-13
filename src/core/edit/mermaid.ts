@@ -1,11 +1,23 @@
+import {
+  detectMermaidType,
+  parseMermaid,
+  type FlowParts,
+  type NodeForm,
+} from "../locate/mermaid";
 import type { NodeShape, SourceRange } from "../model/scene";
-import { spliceAll, type LayoutKnob, type LayoutTuner, type SemanticEditor } from "./types";
+import {
+  spliceAll,
+  type LayoutKnob,
+  type LayoutTuner,
+  type SemanticEditor,
+  type SourceEdit,
+} from "./types";
 
-const FORMS: Array<{ open: string; close: string; shape: NodeShape }> = [
+const FORMS: readonly NodeForm[] = [
   { open: "[[", close: "]]", shape: "subroutine" },
   { open: "[(", close: ")]", shape: "cylinder" },
   { open: "[/", close: "/]", shape: "parallelogram" },
-  { open: "[\\", close: "\\]", shape: "trapezoid" },
+  { open: "[/", close: "\\]", shape: "trapezoid" },
   { open: "((", close: "))", shape: "circle" },
   { open: "([", close: "])", shape: "stadium" },
   { open: "{{", close: "}}", shape: "hexagon" },
@@ -15,6 +27,19 @@ const FORMS: Array<{ open: string; close: string; shape: NodeShape }> = [
 ];
 
 const SHAPES = FORMS.map((f) => f.shape);
+
+const DATA_WORDS: Partial<Record<NodeShape, string>> = {
+  subroutine: "fr-rect",
+  cylinder: "cyl",
+  parallelogram: "lean-r",
+  trapezoid: "trap-b",
+  circle: "circle",
+  stadium: "stadium",
+  hexagon: "hex",
+  rect: "rect",
+  round: "rounded",
+  diamond: "diam",
+};
 
 const KEYWORDS = new Set([
   "flowchart",
@@ -32,15 +57,6 @@ const KEYWORDS = new Set([
   "participant",
   "actor",
 ]);
-
-interface Declaration {
-  id: SourceRange;
-
-  whole?: SourceRange;
-
-  label?: SourceRange;
-  form?: (typeof FORMS)[number];
-}
 
 function masked(source: string): string {
   const out = source.split("");
@@ -69,17 +85,37 @@ export function idOccurrences(source: string, id: string): SourceRange[] {
   const text = masked(source);
   const out: SourceRange[] = [];
 
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(^|[^\\w.-]|--|[-.]\\.-)(${escaped})(?![\\w.]|-(?=[^>\\-.]))`, "g");
+  const type = detectMermaidType(source);
+  const wording = type === "flowchart" ? parseMermaid(source).wording : null;
+  const worded = (at: number) =>
+    wording
+      ? wording.some((range) => at >= range.from && at < range.to)
+      : insideLabel(text, at) || (COLON_TEXT.has(type) && afterColon(text, at));
+
+  const pattern = new RegExp(
+    `(^|[^\\w.-]|--|[-.]\\.-)(${escaped(id)})(?![\\w.]|-(?=[^>\\-.]))`,
+    "g",
+  );
 
   for (const match of text.matchAll(pattern)) {
     const from = match.index + match[1]!.length;
 
-    if (insideLabel(text, from)) continue;
+    if (worded(from)) continue;
     out.push({ from, to: from + id.length });
   }
 
   return out;
+}
+
+const COLON_TEXT = new Set(["state", "class", "er"]);
+
+function escaped(id: string): string {
+  return id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function afterColon(text: string, at: number): boolean {
+  const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+  return /(?:^|[^:]):(?!:)/.test(text.slice(lineStart, at));
 }
 
 function insideLabel(text: string, at: number): boolean {
@@ -95,33 +131,173 @@ function insideLabel(text: string, at: number): boolean {
   return depth > 0;
 }
 
-function declarationOf(source: string, id: string): Declaration | null {
-  const text = masked(source);
+const BREAK = /<br\s*\/?>|\\n|\r?\n[^\S\n]*/i;
 
-  for (const range of idOccurrences(source, id)) {
-    const after = range.to;
-
-    for (const form of FORMS) {
-      if (!text.startsWith(form.open, after)) continue;
-
-      const close = text.indexOf(form.close, after + form.open.length);
-      if (close < 0) continue;
-
-      return {
-        id: range,
-        whole: { from: range.from, to: close + form.close.length },
-        label: { from: after + form.open.length, to: close },
-        form,
-      };
-    }
-  }
-
-  const first = idOccurrences(source, id)[0];
-  return first ? { id: first } : null;
+function rowsOf(text: string, was = ""): string {
+  const joiner = BREAK.exec(was)?.[0] ?? "<br>";
+  return text
+    .split("\n")
+    .map((row) => row.trim())
+    .join(joiner);
 }
 
-function asLabel(text: string): string {
-  return /[[\](){}|"<>]/.test(text) ? `"${text.replace(/"/g, "#quot;")}"` : text;
+function quotedLabel(text: string, was = ""): string {
+  return `"${rowsOf(text.replace(/"/g, "#quot;"), was)}"`;
+}
+
+function asLabel(text: string, was = ""): string {
+  return /[[\](){}|"<>\n]|^[/\\]|[/\\]$/.test(text) ? quotedLabel(text, was) : text;
+}
+
+function applied(
+  source: string,
+  edits: ReadonlyArray<{ range: SourceRange; text: string }>,
+  label: string,
+): SourceEdit {
+  const { source: out, changed } = spliceAll(source, edits);
+  return { source: out, changed, label };
+}
+
+function at(offset: number): SourceRange {
+  return { from: offset, to: offset };
+}
+
+function flowParts(source: string, id: string): FlowParts | null {
+  return parseMermaid(source).nodes.get(id)?.parts ?? null;
+}
+
+function dataEntry(source: string, data: SourceRange, entry: string) {
+  const row = /\n([^\S\n]*)\S/.exec(source.slice(data.from, data.to));
+  return row
+    ? { range: at(data.from + row.index), text: `\n${row[1]}${entry}` }
+    : { range: at(data.from), text: ` ${entry},` };
+}
+
+function labelFlowNode(source: string, id: string, next: string): SourceEdit | null {
+  const parts = flowParts(source, id);
+  if (!parts) return null;
+
+  const done = `Relabel ${id}`;
+  if (parts.label) {
+    const was = source.slice(parts.label.from, parts.label.to);
+    const text = parts.dataLabel ? quotedLabel(next, was) : asLabel(next, was);
+    return applied(source, [{ range: parts.label, text }], done);
+  }
+  if (parts.data) {
+    return applied(source, [dataEntry(source, parts.data, `label: ${quotedLabel(next)}`)], done);
+  }
+  return applied(source, [{ range: at(parts.id.to), text: `[${asLabel(next)}]` }], done);
+}
+
+function shapeFlowNode(source: string, id: string, next: NodeShape): SourceEdit | null {
+  const form = FORMS.find((f) => f.shape === next);
+  const parts = form && flowParts(source, id);
+  if (!form || !parts) return null;
+
+  const done = `Reshape ${id}`;
+  const word = DATA_WORDS[next];
+  if (word && parts.dataShape) {
+    return applied(source, [{ range: parts.dataShape, text: word }], done);
+  }
+  if (word && parts.data && !parts.body) {
+    return applied(source, [dataEntry(source, parts.data, `shape: ${word}`)], done);
+  }
+
+  if (!parts.body || !parts.form) {
+    return applied(source, [{ range: at(parts.id.to), text: `${form.open}${id}${form.close}` }], done);
+  }
+
+  const inner = source.slice(
+    parts.body.from + id.length + parts.form.open.length,
+    parts.body.to - parts.form.close.length,
+  );
+  return applied(source, [{ range: parts.body, text: `${id}${form.open}${inner}${form.close}` }], done);
+}
+
+function declareAbove(source: string, id: string, statement: string): SourceEdit | null {
+  const first = parseMermaid(source).nodes.get(id)?.range.from;
+  if (first === undefined) return null;
+
+  const lineStart = source.lastIndexOf("\n", first - 1) + 1;
+  const indent = /^[ \t]*/.exec(source.slice(lineStart))![0];
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  return applied(
+    source,
+    [{ range: at(lineStart), text: `${indent}${statement}${eol}` }],
+    `Relabel ${id}`,
+  );
+}
+
+function labelState(source: string, id: string, next: string): SourceEdit | null {
+  const name = escaped(id);
+  const rows: Array<{ text: SourceRange; line: SourceRange }> = [];
+  const pattern = new RegExp(
+    `^(?:([^\\S\\n]*state\\s+")([^"]*)"\\s+as\\s+${name}(?![\\w.-])` +
+      `|([^\\S\\n]*${name}[^\\S\\n]*:(?!:)[^\\S\\n]*)([^\\r\\n]*))[^\\n]*\\n?`,
+    "gm",
+  );
+
+  for (const match of source.matchAll(pattern)) {
+    const from = match.index + (match[1] ?? match[3])!.length;
+    const to = from + (match[2] ?? match[4])!.length;
+    rows.push({ text: { from, to }, line: { from: match.index, to: match.index + match[0].length } });
+  }
+
+  const [first, ...rest] = rows;
+  if (!first) return declareAbove(source, id, `state ${quotedLabel(next)} as ${id}`);
+
+  const was = source.slice(first.text.from, first.text.to);
+  const joiner = /\n/.test(was) ? was : "";
+  return applied(
+    source,
+    [
+      { range: first.text, text: quotedLabel(next, joiner).slice(1, -1) },
+      ...rest.map((row) => ({ range: row.line, text: "" })),
+    ],
+    `Relabel ${id}`,
+  );
+}
+
+function labelDeclared(
+  source: string,
+  id: string,
+  next: string,
+  declared: RegExp,
+  statement: (text: string) => string,
+): SourceEdit | null {
+  const match = declared.exec(source);
+  if (!match) return declareAbove(source, id, statement(quotedLabel(next)));
+
+  const nameEnd = match.index + match[1]!.length;
+  if (match[3] === undefined) {
+    return applied(source, [{ range: at(nameEnd), text: `[${quotedLabel(next)}]` }], `Relabel ${id}`);
+  }
+
+  const from = nameEnd + match[2]!.length;
+  const was = /\n/.test(match[3]) ? match[3] : "";
+  return applied(
+    source,
+    [{ range: { from, to: from + match[3].length }, text: quotedLabel(next, was) }],
+    `Relabel ${id}`,
+  );
+}
+
+function labelClass(source: string, id: string, next: string): SourceEdit | null {
+  const declared = new RegExp(
+    `^([^\\S\\n]*class\\s+${escaped(id)})(?![\\w.~$-])(?:(\\s*\\[\\s*)("[^"]*")\\s*\\])?`,
+    "m",
+  );
+  return labelDeclared(source, id, next, declared, (text) => `class ${id}[${text}]`);
+}
+
+function labelEntity(source: string, id: string, next: string): SourceEdit | null {
+  const name = escaped(id);
+  const declared = new RegExp(
+    `^([^\\S\\n]*(?:"${name}"|${name}))(?:([^\\S\\n]*\\[\\s*)("[^"]*"|[^\\]"\\n]*)\\]|(?=[^\\S\\n]*(?:\\{|\\r?$)))`,
+    "m",
+  );
+  const written = /^[\w.-]+$/.test(id) ? id : `"${id}"`;
+  return labelDeclared(source, id, next, declared, (text) => `${written}[${text}]`);
 }
 
 function freeSubgraphName(source: string, title: string): string {
@@ -317,24 +493,24 @@ export const mermaidEditor: SemanticEditor = {
   },
 
   setLabel(source, id, next) {
-    const declaration = declarationOf(source, id);
-    if (!declaration) return null;
+    if (next.trim() === "") return null;
 
-    if (declaration.label) {
-      const { source: out, changed } = spliceAll(source, [
-        { range: declaration.label, text: asLabel(next) },
-      ]);
-      return { source: out, changed, label: `Relabel ${id}` };
+    switch (detectMermaidType(source)) {
+      case "flowchart":
+        return labelFlowNode(source, id, next);
+      case "state":
+        return labelState(source, id, next);
+      case "class":
+        return labelClass(source, id, next);
+      case "er":
+        return labelEntity(source, id, next);
+      default:
+        return null;
     }
-
-    const { source: out, changed } = spliceAll(source, [
-      { range: { from: declaration.id.to, to: declaration.id.to }, text: `[${asLabel(next)}]` },
-    ]);
-    return { source: out, changed, label: `Relabel ${id}` };
   },
 
   group(source, ids, title) {
-    if (ids.length === 0) return null;
+    if (ids.length === 0 || detectMermaidType(source) !== "flowchart") return null;
 
     const name = freeSubgraphName(source, title);
     const lead = source.endsWith("\n") ? "" : "\n";
@@ -349,22 +525,10 @@ export const mermaidEditor: SemanticEditor = {
   },
 
   setShape(source, id, next) {
-    const form = FORMS.find((f) => f.shape === next);
-    if (!form) return null;
+    return detectMermaidType(source) === "flowchart" ? shapeFlowNode(source, id, next) : null;
+  },
 
-    const declaration = declarationOf(source, id);
-    if (!declaration) return null;
-
-    const label =
-      declaration.label && declaration.whole
-        ? source.slice(declaration.label.from, declaration.label.to)
-        : id;
-    const range = declaration.whole ?? { from: declaration.id.to, to: declaration.id.to };
-    const head = declaration.whole ? id : "";
-
-    const { source: out, changed } = spliceAll(source, [
-      { range, text: `${head}${form.open}${label}${form.close}` },
-    ]);
-    return { source: out, changed, label: `Reshape ${id}` };
+  handles(diagramType) {
+    return diagramType === "flowchart" ? ["shape", "group"] : [];
   },
 };

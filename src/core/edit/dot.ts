@@ -130,7 +130,7 @@ function asId(value: string): string {
 }
 
 function quoted(value: string): string {
-  return `"${value.replace(/(["\\])/g, "\\$1")}"`;
+  return `"${value.replace(/(["\\])/g, "\\$1").replace(/\r?\n/g, "\\n")}"`;
 }
 
 function insertAttribute(

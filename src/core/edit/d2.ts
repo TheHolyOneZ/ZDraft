@@ -116,6 +116,23 @@ function asLabel(text: string): string {
     : trimmed;
 }
 
+const BLOCK_TEXT = /^([^\S\n]*:[^\S\n]*)(\|+)([^\n|]*)\n[\s\S]*?\2/;
+
+function blockTextOf(source: string, at: number): { range: SourceRange; write(text: string): string } | null {
+  const match = BLOCK_TEXT.exec(source.slice(at));
+  if (!match) return null;
+
+  const from = at + match[1]!.length;
+  const indent = indentAt(source, at);
+  return {
+    range: { from, to: at + match[0].length },
+    write(text) {
+      const rows = text.split("\n").map((row) => (row.trim() === "" ? "" : `${indent}  ${row}`));
+      return [`${match[2]}${match[3]}`, ...rows, `${indent}${match[2]}`].join("\n");
+    },
+  };
+}
+
 const D2_KNOBS: readonly LayoutKnob[] = [
   {
     id: "direction",
@@ -227,6 +244,14 @@ export const d2Editor: SemanticEditor = {
     }
 
     const at = declaration.range.to;
+    const block = blockTextOf(source, at);
+    if (block) {
+      const { source: out, changed } = spliceAll(source, [
+        { range: block.range, text: block.write(next) },
+      ]);
+      return { source: out, changed, label: `Relabel ${id}` };
+    }
+
     const { source: out, changed } = spliceAll(source, [
       { range: { from: at, to: at }, text: `: ${text}` },
     ]);

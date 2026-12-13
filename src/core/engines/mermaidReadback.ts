@@ -9,6 +9,19 @@ export function parseTranslate(transform: string | null | undefined): Point {
   return { x: Number(m[1]) || 0, y: m[2] === undefined ? 0 : Number(m[2]) || 0 };
 }
 
+function placeOf(el: Element): Point {
+  let x = 0;
+  let y = 0;
+
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const shift = parseTranslate(at.getAttribute("transform"));
+    x += shift.x;
+    y += shift.y;
+  }
+
+  return { x, y };
+}
+
 function num(el: Element, name: string, fallback = 0): number {
   const raw = el.getAttribute(name);
   if (raw === null) return fallback;
@@ -269,7 +282,7 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
     const id = nodeIdFromDomId(domId, renderId);
     if (!id) continue;
 
-    const at = parseTranslate(el.getAttribute("transform"));
+    const at = placeOf(el);
 
     const shape = Array.from(el.children).find(
       (c) => !c.classList.contains("label") && c.tagName.toLowerCase() !== "text",
@@ -284,12 +297,11 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
     });
   }
 
-  for (const el of Array.from(svg.querySelectorAll("g.cluster"))) {
-    const domId = el.getAttribute("id") ?? "";
-    const id = nodeIdFromDomId(domId, renderId);
+  for (const el of Array.from(svg.querySelectorAll("g.cluster, g.statediagram-cluster[data-id]"))) {
+    const id = el.getAttribute("data-id") ?? nodeIdFromDomId(el.getAttribute("id") ?? "", renderId);
     if (!id) continue;
 
-    const at = parseTranslate(el.getAttribute("transform"));
+    const at = placeOf(el);
     const rect = el.querySelector("rect");
     const box = rect ? localBBox(rect) : localBBox(el);
     if (!box) continue;
@@ -305,7 +317,7 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
   const orphanLabels: Array<{ at: Point; text: string }> = [];
 
   for (const group of Array.from(svg.querySelectorAll("g.edgeLabel"))) {
-    const at = parseTranslate(group.getAttribute("transform"));
+    const at = placeOf(group);
     const inner = group.querySelector("g.label");
     const text = textOf(group);
     if (!text) continue;
@@ -319,7 +331,11 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
   const paths = Array.from(svg.querySelectorAll("g.edgePaths path, g.edgePath path, path.relation"));
 
   paths.forEach((path, index) => {
-    const points = pathPoints(path.getAttribute("d") ?? "");
+    const shift = placeOf(path);
+    const points = pathPoints(path.getAttribute("d") ?? "").map((p) => ({
+      x: p.x + shift.x,
+      y: p.y + shift.y,
+    }));
     if (points.length < 2) return;
 
     const domId = path.getAttribute("id") ?? "";
@@ -352,7 +368,29 @@ export function readMermaidGeometry(svg: Element, renderId: string): ReadGeometr
   };
 }
 
-export function nearestNode(point: Point, nodes: readonly ReadNode[]): string | null {
+function toBorder(point: Point, rect: Rect): number {
+  const inside =
+    point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+  if (inside) {
+    return Math.min(
+      point.x - rect.x,
+      rect.x + rect.w - point.x,
+      point.y - rect.y,
+      rect.y + rect.h - point.y,
+    );
+  }
+
+  return Math.hypot(
+    Math.max(rect.x - point.x, 0, point.x - rect.x - rect.w),
+    Math.max(rect.y - point.y, 0, point.y - rect.y - rect.h),
+  );
+}
+
+export function nearestNode(
+  point: Point,
+  nodes: readonly ReadNode[],
+  clusters: readonly ReadCluster[] = [],
+): string | null {
   let best: string | null = null;
   let bestDistance = Infinity;
 
@@ -365,6 +403,14 @@ export function nearestNode(point: Point, nodes: readonly ReadNode[]): string | 
     if (d < bestDistance) {
       bestDistance = d;
       best = node.id;
+    }
+  }
+
+  for (const cluster of clusters) {
+    const d = toBorder(point, cluster.rect);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = cluster.id;
     }
   }
 

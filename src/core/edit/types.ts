@@ -41,9 +41,21 @@ export interface SemanticEditor {
 
   shapes: readonly NodeShape[];
 
+  handles?(diagramType: string): ReadonlyArray<"shape" | "group">;
+
   tuning?: LayoutTuner;
 
   idProblem(name: string): string | null;
+}
+
+export function editorHandles(
+  editor: SemanticEditor | null | undefined,
+  diagramType: string | undefined,
+  what: "shape" | "group",
+): boolean {
+  if (!editor || (what === "group" ? !editor.group : editor.shapes.length === 0)) return false;
+  if (!editor.handles || diagramType === undefined) return true;
+  return editor.handles(diagramType).includes(what);
 }
 
 export function splice(

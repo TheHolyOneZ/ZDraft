@@ -4,6 +4,53 @@ Every release of ZDraft, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.4] — 2026-12-13
+
+Names can now run over several lines, on nodes and on subgraphs, and Mermaid
+subgraphs are found and drawn where they belong.
+
+### Fixed
+
+- **Clicking a subgraph whose name has a line break shows its line** ([#12]).
+  ZDraft read Mermaid one line at a time, so `subgraph one["first` and
+  `second"]` on the next line was not recognised and the click went nowhere.
+- **Nodes can have a name on several lines** ([#12]). A label with a line break
+  in it was drawn as just the node's id, with a warning about nodes that did not
+  render. It now shows every line, for edge labels too, and `\n` inside a label
+  is read as a line break the way Mermaid reads it.
+- A subgraph with a title but no id, like `subgraph My Title`, is now connected
+  to what is inside it. Clicking it finds its line, dragging it moves its nodes
+  and its colour is passed on to them. The same goes for `end;` and other lines
+  that end in a semicolon.
+- Subgraphs with their own `direction` were drawn on top of each other. They now
+  sit where Mermaid puts them.
+- A flowchart with a `click a "https://…"` link was not drawn at all.
+- Labels with an apostrophe, like `a[don't]`, showed the id instead of the text.
+- Changing a label or a shape in a Mermaid state, class or ER diagram wrote
+  flowchart brackets into the file and broke it. Labels are now written the way
+  each of those diagrams expects. Shapes and grouping are offered only in
+  flowcharts.
+- Renaming a node no longer changes the same word in an edge label or a
+  subgraph title.
+- A subgraph placed inside another one by its name, which is what `Ctrl+G` on a
+  subgraph writes, now moves along with the outer one.
+- Windows with a text field, like the one for `Ctrl+G`, put the keyboard on
+  their close button. You can type right away now.
+- Choosing **trapezoid** drew a parallelogram.
+- Editing the label of a D2 block (`|md … |`) broke the block.
+- PlantUML names and link labels with `\n` in them, and text between `[` and `]`
+  on lines of its own, show as separate lines.
+
+### Added
+
+- **Shift+Enter starts a new line** when you edit a label in the bar at the
+  bottom, or name a new group. Enter applies it, Escape cancels.
+- **add label** in the same bar, for a node that only has its id so far.
+- State diagrams draw the box around a composite state, with transitions that
+  end on the box, and show a state's description. Class diagrams know which
+  namespace a class is in, and ER diagrams show an entity's alias.
+- Mermaid's `@{ shape: …, label: … }` is read for its label and shape.
+
 ## [0.6.3] — 2026-12-11
 
 Clicking an edge on the canvas now shows its line in the source, the same way
@@ -228,6 +275,7 @@ First public release.
 [#10]: https://github.com/TheHolyOneZ/ZDraft/issues/10
 [#11]: https://github.com/TheHolyOneZ/ZDraft/issues/11
 [#12]: https://github.com/TheHolyOneZ/ZDraft/issues/12
+[0.6.4]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/TheHolyOneZ/ZDraft/compare/v0.6.0...v0.6.1

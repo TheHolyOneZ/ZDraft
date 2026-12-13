@@ -136,6 +136,10 @@ function bodyFor(label: string, model: PumlModel, id: string): NodeBody {
   };
 }
 
+function oneRow(label: string | undefined): string {
+  return (label ?? "").replace(/\s+/g, " ").trim();
+}
+
 export function buildPlantUmlScene(
   geometry: ReadPumlGeometry,
   source: string,
@@ -195,7 +199,7 @@ export function buildPlantUmlScene(
     const id = edgeId(from, to, ordinal);
 
     const declared = model.links.find(
-      (l) => l.from === from && l.to === to && (l.label ?? "") === (link.label ?? ""),
+      (l) => l.from === from && l.to === to && oneRow(l.label) === oneRow(link.label),
     );
 
     edges.push({
@@ -208,7 +212,9 @@ export function buildPlantUmlScene(
       startArrow: mapHead(declared?.tail ?? "none"),
       endArrow: mapHead(declared?.head ?? (link.arrowEnd ? "arrow" : "none")),
       label:
-        link.label && link.labelAt ? { text: link.label, at: link.labelAt } : undefined,
+        link.label && link.labelAt
+          ? { text: declared?.label ?? link.label, at: link.labelAt }
+          : undefined,
       style: declared?.dashed ? { dashed: true } : undefined,
       sourceRange: locate.edges.get(id),
     });

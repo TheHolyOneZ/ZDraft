@@ -88,6 +88,14 @@ export const LINK = new RegExp(
     String.raw`(?::\s*(?<label>.*))?$`,
 );
 
+export function breaksOf(text: string): string {
+  return text.replace(/\\[nlr]/g, "\n");
+}
+
+export function opensText(line: string): boolean {
+  return DECLARATION.test(line) && line.endsWith("[");
+}
+
 export function parsePlantUml(source: string): PumlModel {
   const model: PumlModel = {
     kind: detectPumlKind(source),
@@ -102,8 +110,20 @@ export function parsePlantUml(source: string): PumlModel {
 
   let openBody: PumlEntity | null = null;
   let bodyDepth = 0;
+  let openText: { entity: PumlEntity; rows: string[] } | null = null;
 
   for (const { text, offset } of lines) {
+    if (openText) {
+      const done = /\]\s*$/.test(text);
+      openText.rows.push(text.trim().replace(/\]$/, "").trim());
+      if (done) {
+        const { entity, rows } = openText;
+        entity.label = breaksOf(rows.join("\n")).trim() || entity.label;
+        openText = null;
+      }
+      continue;
+    }
+
     const line = stripComment(text).trim();
     if (line === "") continue;
 
@@ -133,7 +153,7 @@ export function parsePlantUml(source: string): PumlModel {
       const id = qualify(scope, container.name);
       model.packages.set(id, {
         id,
-        label: container.label,
+        label: breaksOf(container.label),
         parent: scope.length > 0 ? scope.join(".") : undefined,
         range: rangeOf(text, offset, container.name),
       });
@@ -146,7 +166,7 @@ export function parsePlantUml(source: string): PumlModel {
       const id = qualify(scope, declaration.name);
       const entity: PumlEntity = {
         id,
-        label: declaration.label,
+        label: breaksOf(declaration.label),
         shape: declaration.shape,
         stereotype: declaration.stereotype,
         sections: [],
@@ -157,6 +177,8 @@ export function parsePlantUml(source: string): PumlModel {
       if (declaration.opensBody) {
         openBody = entity;
         bodyDepth = 1;
+      } else if (opensText(line)) {
+        openText = { entity, rows: [] };
       }
       continue;
     }
@@ -276,7 +298,7 @@ function fromRest(rest: string, shape: NodeShape): Declaration | null {
     return " ";
   });
 
-  body = body.replace(/#[\w[\]:;,.-]+\s*$/g, "").trim();
+  body = body.replace(/\[\s*$/, "").replace(/#[\w[\]:;,.-]+\s*$/g, "").trim();
   if (body === "") return null;
 
   const aliased = /^(?:"([^"]*)"|(\S+))\s+as\s+(?:"([^"]*)"|(\S+))$/.exec(body);
@@ -323,7 +345,7 @@ function matchLink(
   const to = qualify(scope, cleanEnd(match.groups.b!));
   if (from === "" || to === "") return null;
 
-  const label = match.groups.label?.trim();
+  const label = breaksOf(match.groups.label?.trim() ?? "");
 
   return {
     from,

@@ -385,6 +385,7 @@ export function TextInput({
   suffix,
   autoFocus,
   onSubmit,
+  onCancel,
   className,
 }: {
   value: string;
@@ -398,6 +399,7 @@ export function TextInput({
   suffix?: string;
   autoFocus?: boolean;
   onSubmit?(): void;
+  onCancel?(): void;
   className?: string;
 }) {
   const id = useId();
@@ -424,6 +426,7 @@ export function TextInput({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") onSubmit?.();
+            if (e.key === "Escape" && onCancel) onCancel();
 
             e.stopPropagation();
           }}
@@ -446,6 +449,68 @@ export function TextInput({
           style={{ color: invalid ? "var(--error)" : "var(--text-3)" }}
         >
           {invalid ?? hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const MAX_ROWS = 6;
+
+export function MultilineInput({
+  value,
+  onChange,
+  onSubmit,
+  onCancel,
+  placeholder,
+  hint,
+  autoFocus,
+  ariaLabel,
+}: {
+  value: string;
+  onChange(value: string): void;
+  onSubmit?(): void;
+  onCancel?(): void;
+  placeholder?: string;
+  hint?: ReactNode;
+  autoFocus?: boolean;
+  ariaLabel?: string;
+}) {
+  const id = useId();
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <textarea
+        id={id}
+        value={value}
+        rows={Math.min(value.split("\n").length, MAX_ROWS)}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        onFocus={(e) => e.currentTarget.setSelectionRange(value.length, value.length)}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label={ariaLabel}
+        aria-describedby={hint ? `${id}-note` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            onSubmit?.();
+          }
+          if (e.key === "Escape" && onCancel) onCancel();
+
+          if (e.key !== "Escape" || onCancel) e.stopPropagation();
+        }}
+        className="no-focus-ring block w-full resize-none rounded-lg px-2.5 py-[6px] text-[13px] leading-[18px] outline-none"
+        style={{
+          background: "var(--control)",
+          border: "1px solid var(--border)",
+          color: "var(--text)",
+        }}
+      />
+      {hint && (
+        <div id={`${id}-note`} className="text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
+          {hint}
         </div>
       )}
     </div>

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseMermaid } from "../locate/mermaid";
 import type { GraphEdge } from "../model/scene";
-import { buildGraphScene } from "./mermaid";
+import { buildGraphScene, withXlink } from "./mermaid";
 import { readMermaidGeometry, type ReadGeometry } from "./mermaidReadback";
 
 const FIXTURES = resolve(__dirname, "../../../tests/fixtures/mermaid");
@@ -13,7 +13,7 @@ const FIXTURES = resolve(__dirname, "../../../tests/fixtures/mermaid");
 function sceneOf(name: string) {
   const source = readFileSync(resolve(FIXTURES, `${name}.mmd`), "utf8");
   const text = readFileSync(resolve(FIXTURES, `${name}.svg`), "utf8");
-  const svg = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+  const svg = new DOMParser().parseFromString(withXlink(text), "image/svg+xml").documentElement;
   const geo = readMermaidGeometry(svg, svg.getAttribute("id") ?? "");
   return { scene: buildGraphScene(parseMermaid(source), geo, source), geo };
 }
@@ -109,5 +109,72 @@ describe("edge style on the canvas follows the source", () => {
     ];
 
     for (const [line, expected] of cases) expect([line, drawn(line)]).toEqual([line, expected]);
+  });
+});
+
+describe("subgraphs with a direction of their own", () => {
+  const { scene } = sceneOf("subgraph-direction");
+  const box = (id: string) => scene.clusters.find((c) => c.id === id)!;
+  const node = (id: string) => scene.nodes.find((n) => n.id === id)!;
+
+  it("draws a diagram that links out", () => {
+    expect(withXlink('<svg id="x"><a xlink:href="y"/></svg>')).toContain("xmlns:xlink=");
+    expect(withXlink("<svg/>")).toBe("<svg/>");
+    expect(scene.nodes.map((n) => n.id).sort()).toEqual(["a", "b", "c", "x", "y"]);
+  });
+
+  it("puts every node inside its own box", () => {
+    for (const [id, parent] of [["a", "one"], ["b", "one"], ["x", "subGraph1"], ["y", "subGraph1"]] as const) {
+      const outer = box(parent).rect;
+      const inner = node(id).rect;
+
+      expect(node(id).parent).toBe(parent);
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+      expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+      expect(inner.x + inner.w).toBeLessThanOrEqual(outer.x + outer.w);
+      expect(inner.y + inner.h).toBeLessThanOrEqual(outer.y + outer.h);
+    }
+  });
+
+  it("does not stack one box on the other", () => {
+    const [one, two] = [box("one").rect, box("subGraph1").rect];
+    expect(one.x + one.w <= two.x || two.x + two.w <= one.x).toBe(true);
+  });
+
+  it("keeps both lines of every name, and knows where they are written", () => {
+    expect(box("one").label).toBe("Payment\nservice");
+    expect(box("subGraph1").label).toBe("Front side");
+    expect(node("a").body).toEqual({ kind: "label", text: "first\nsecond" });
+    expect(scene.edges.find((e) => e.id === "x->y")!.label!.text).toBe("top\nbottom");
+    for (const item of [...scene.clusters, ...scene.nodes, ...scene.edges]) {
+      expect(item.sourceRange, item.id).toBeDefined();
+    }
+  });
+});
+
+describe("composite states", () => {
+  const { scene } = sceneOf("state-composite");
+
+  it("draws the box around the states inside it", () => {
+    expect(scene.clusters.map((c) => [c.id, c.label, c.parent])).toEqual([
+      ["Outer", "The\nouter", undefined],
+      ["Inner", "Inner", "Outer"],
+    ]);
+    expect(scene.nodes.find((n) => n.id === "c")!.parent).toBe("Inner");
+    expect(scene.nodes.find((n) => n.id === "a")!.parent).toBe("Outer");
+  });
+
+  it("ends a transition on the box it names", () => {
+    expect(scene.edges.map((e) => e.id).sort()).toEqual([
+      "Outer->s2",
+      "a->b",
+      "b->Inner",
+      "c->d",
+      "root_start->Outer",
+    ]);
+  });
+
+  it("shows a state's description rather than its id", () => {
+    expect(scene.nodes.find((n) => n.id === "s2")!.body).toEqual({ kind: "label", text: "all\ndone" });
   });
 });

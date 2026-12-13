@@ -442,7 +442,8 @@ export function shapeGeometry(shape: NodeShape, r: Rect, cornerRadius: number): 
 }
 
 export function personRect(rect: Rect, label: string, fontSize: number): Rect {
-  const labelW = measureText(label, fontSize, 500) + 10;
+  const rows = label.split("\n");
+  const labelW = Math.max(...rows.map((row) => measureText(row, fontSize, 500))) + 10;
   const strip = fontSize + 10;
 
   const w = Math.max(rect.w, labelW);

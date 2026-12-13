@@ -35,6 +35,7 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
+      if (panelRef.current?.contains(document.activeElement)) return;
       const focusable = panelRef.current?.querySelector<HTMLElement>(
         "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
       );

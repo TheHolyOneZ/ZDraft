@@ -65,6 +65,11 @@ interface Rendered {
   raw: string;
 }
 
+export function withXlink(svg: string): string {
+  if (!svg.includes("xlink:") || svg.includes("xmlns:xlink=")) return svg;
+  return svg.replace(/<svg\b/, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
+}
+
 async function renderToDom(source: string, theme?: DiagramTheme): Promise<Rendered> {
   const mermaid = await loadMermaid();
   configure(mermaid, theme);
@@ -72,7 +77,7 @@ async function renderToDom(source: string, theme?: DiagramTheme): Promise<Render
   const renderId = `zdraft-${++renderCounter}`;
   const { svg: raw } = await mermaid.render(renderId, source);
 
-  const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
+  const doc = new DOMParser().parseFromString(withXlink(raw), "image/svg+xml");
   const parseError = doc.querySelector("parsererror");
   if (parseError) throw new Error("Mermaid produced markup that could not be parsed.");
 
@@ -249,8 +254,8 @@ function resolveEndpoints(
   const last = read.points[read.points.length - 1];
   if (!first || !last) return null;
 
-  const from = nearestNode(first, geo.nodes);
-  const to = nearestNode(last, geo.nodes);
+  const from = nearestNode(first, geo.nodes, geo.clusters);
+  const to = nearestNode(last, geo.nodes, geo.clusters);
   if (!from || !to || !known.has(from) || !known.has(to)) return null;
 
   return { from, to };

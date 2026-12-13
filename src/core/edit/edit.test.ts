@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { dotEditor, idOccurrences } from "./dot";
 import { mermaidEditor } from "./mermaid";
-import { spliceAll } from "./types";
+import { editorHandles, spliceAll } from "./types";
 
 const SRC = `digraph arch {
   rankdir=LR;
@@ -333,5 +333,102 @@ describe("group", () => {
   it("refuses an empty selection", () => {
     expect(dotEditor.group!(SRC, [], "x")).toBeNull();
     expect(mermaidEditor.group!(MMD, [], "x")).toBeNull();
+  });
+});
+
+describe("mermaidEditor — labels on several lines", () => {
+  const relabel = (source: string, id = "a") => mermaidEditor.setLabel(source, id, "new\nline")!.source;
+  const flow = (line: string) => `flowchart TD\n  ${line}\n`;
+
+  it("writes <br> into a label that had no break yet", () => {
+    expect(relabel(flow("a --> b"))).toBe(flow('a["new<br>line"] --> b'));
+    expect(relabel(flow("a(x) --> b"))).toBe(flow('a("new<br>line") --> b'));
+  });
+
+  it("keeps the kind of break the label already used", () => {
+    expect(relabel(flow('a["x\n    y"]'))).toBe(flow('a["new\n    line"]'));
+    expect(relabel(flow("a[x\\ny]"))).toBe(flow('a["new\\nline"]'));
+    expect(relabel(flow('a["x<br/>y"]'))).toBe(flow('a["new<br/>line"]'));
+  });
+
+  it("finds the label in every delimiter Mermaid has", () => {
+    expect(mermaidEditor.setLabel(flow("a(((x)))"), "a", "N")!.source).toBe(flow("a(((N)))"));
+    expect(mermaidEditor.setLabel(flow("a>x]"), "a", "N")!.source).toBe(flow("a>N]"));
+    expect(mermaidEditor.setLabel(flow("a[/x\\]"), "a", "N")!.source).toBe(flow("a[/N\\]"));
+    expect(mermaidEditor.setLabel(flow('a@{ shape: diam, label: "x" }'), "a", "N")!.source).toBe(
+      flow('a@{ shape: diam, label: "N" }'),
+    );
+    expect(mermaidEditor.setLabel(flow("a@{ shape: diam }"), "a", "N")!.source).toBe(
+      flow('a@{ label: "N", shape: diam }'),
+    );
+  });
+
+  it("refuses an empty label, which Mermaid cannot read", () => {
+    expect(mermaidEditor.setLabel(flow("a[x]"), "a", "  ")).toBeNull();
+  });
+
+  it("titles a new subgraph on two lines", () => {
+    expect(mermaidEditor.group!(flow("a"), ["a"], "Edge\ntier")!.source).toContain(
+      'subgraph edge_tier["Edge<br>tier"]',
+    );
+  });
+
+  it("writes each other diagram in its own grammar", () => {
+    const state = "stateDiagram-v2\n  a --> b\n";
+    expect(relabel(state)).toBe('stateDiagram-v2\n  state "new<br>line" as a\n  a --> b\n');
+    expect(relabel('stateDiagram-v2\n  state "x\ny" as a\n')).toBe(
+      'stateDiagram-v2\n  state "new\nline" as a\n',
+    );
+    expect(relabel("stateDiagram-v2\n  a : x\n  a : y\n  a --> b\n")).toBe(
+      "stateDiagram-v2\n  a : new<br>line\n  a --> b\n",
+    );
+
+    expect(relabel("classDiagram\n  class a {\n  }\n")).toBe(
+      'classDiagram\n  class a["new<br>line"] {\n  }\n',
+    );
+    expect(relabel('classDiagram\n  class a["x"]\n')).toBe('classDiagram\n  class a["new<br>line"]\n');
+    expect(relabel("classDiagram\n  a --> b\n")).toBe(
+      'classDiagram\n  class a["new<br>line"]\n  a --> b\n',
+    );
+
+    expect(relabel("erDiagram\n  a ||--o{ b : has\n")).toBe(
+      'erDiagram\n  a["new<br>line"]\n  a ||--o{ b : has\n',
+    );
+    expect(relabel("erDiagram\n  a[x] {\n  }\n")).toBe('erDiagram\n  a["new<br>line"] {\n  }\n');
+  });
+
+  it("writes flowchart shapes and subgraphs only into a flowchart", () => {
+    for (const source of ["stateDiagram-v2\n  a --> b", "classDiagram\n  a --> b", "erDiagram\n  a ||--o{ b : x"]) {
+      expect(mermaidEditor.setShape(source, "a", "diamond")).toBeNull();
+      expect(mermaidEditor.group!(source, ["a"], "G")).toBeNull();
+    }
+    expect(editorHandles(mermaidEditor, "state", "shape")).toBe(false);
+    expect(editorHandles(mermaidEditor, "flowchart", "shape")).toBe(true);
+    expect(editorHandles(dotEditor, "digraph", "group")).toBe(true);
+  });
+
+  it("draws a trapezoid when asked for one", () => {
+    expect(mermaidEditor.setShape(flow("a[x]"), "a", "trapezoid")!.source).toBe(flow("a[/x\\]"));
+    expect(mermaidEditor.setShape(flow("a(((x)))"), "a", "diamond")!.source).toBe(flow("a{x}"));
+    expect(mermaidEditor.setShape(flow("a@{ shape: diam }"), "a", "hexagon")!.source).toBe(
+      flow("a@{ shape: hex }"),
+    );
+  });
+
+  it("leaves wording alone when a node is renamed", () => {
+    const source =
+      'flowchart TD\n  a -->|b| c\n  c -- b --> b\n  d[first\nb]\n  subgraph My b\n    b\n  end\n';
+    expect(mermaidEditor.rename(source, "b", "z")!.source).toBe(
+      'flowchart TD\n  a -->|b| c\n  c -- b --> z\n  d[first\nb]\n  subgraph My b\n    z\n  end\n',
+    );
+    expect(mermaidEditor.rename("stateDiagram-v2\n  a --> b : to b", "b", "z")!.source).toBe(
+      "stateDiagram-v2\n  a --> z : to b",
+    );
+  });
+});
+
+describe("dotEditor — labels on several lines", () => {
+  it("writes the break as \\n, on the same line", () => {
+    expect(dotEditor.setLabel(SRC, "bare", "two\nlines")!.source).toContain('bare [label="two\\nlines"];');
   });
 });

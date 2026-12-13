@@ -1,0 +1,13 @@
+stateDiagram-v2
+  state "The
+outer" as Outer {
+    a --> b : go
+    state Inner {
+      c --> d
+    }
+    b --> Inner
+  }
+  [*] --> Outer
+  Outer --> s2
+  s2 : all
+  s2 : done

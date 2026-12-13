@@ -23,6 +23,7 @@ import { Titlebar } from "./components/Titlebar";
 import { Tour } from "./components/Tour";
 import { TopBar } from "./components/TopBar";
 import { Splitter, Toasts } from "./components/ui";
+import { editorHandles } from "./core/edit/types";
 import type { AnnotationKind } from "./core/sidecar/types";
 import { themeByName } from "./core/theme";
 import { saveAsDialog } from "./lib/saveAs";
@@ -281,7 +282,8 @@ export default function App() {
         void store.setDiffMode(!store.diffMode);
       } else if (mod && e.key.toLowerCase() === "g" && !e.shiftKey) {
         const store = useDocumentStore.getState();
-        if (store.selection.size === 0 || !adapterFor(store.engine).edit?.group) return;
+        const editor = adapterFor(store.engine).edit;
+        if (store.selection.size === 0 || !editorHandles(editor, store.scene?.diagramType, "group")) return;
         e.preventDefault();
         setGroupIds([...store.selection]);
       } else if (e.key === "F2" && !isTypingTarget(e.target)) {
