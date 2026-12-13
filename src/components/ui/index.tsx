@@ -417,7 +417,16 @@ export function Splitter({
 
 export { usePrefersReducedMotion } from "./hooks";
 export { Select, Swatch, type SelectOption } from "./Select";
-export { Checkbox, Field, SegmentedControl, Slider, Switch, TextInput, type Segment } from "./controls";
+export {
+  Checkbox,
+  Field,
+  MultilineInput,
+  SegmentedControl,
+  Slider,
+  Switch,
+  TextInput,
+  type Segment,
+} from "./controls";
 export { ContextMenu, useContextMenu, type MenuItem } from "./Menu";
 export { Modal } from "./Modal";
 export { Toasts } from "./Toasts";

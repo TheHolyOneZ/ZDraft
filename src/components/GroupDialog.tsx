@@ -1,9 +1,10 @@
 import { Group as GroupIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { editorHandles } from "../core/edit/types";
 import { adapterFor, useDocumentStore } from "../store/useDocumentStore";
 import { toast } from "../store/useToastStore";
-import { Button, Modal, TextInput } from "./ui";
+import { Button, Modal, MultilineInput } from "./ui";
 
 export function GroupDialog({
   open,
@@ -15,6 +16,7 @@ export function GroupDialog({
   ids: readonly string[];
 }) {
   const engine = useDocumentStore((s) => s.engine);
+  const diagramType = useDocumentStore((s) => s.scene?.diagramType);
   const groupNodes = useDocumentStore((s) => s.groupNodes);
 
   const [title, setTitle] = useState("");
@@ -22,7 +24,7 @@ export function GroupDialog({
     if (open) setTitle("");
   }, [open]);
 
-  const supported = Boolean(adapterFor(engine).edit?.group);
+  const supported = editorHandles(adapterFor(engine).edit, diagramType, "group");
   const trimmed = title.trim();
 
   const create = () => {
@@ -32,7 +34,7 @@ export function GroupDialog({
       toast.success(`Grouped ${ids.length} node${ids.length === 1 ? "" : "s"}`, trimmed);
       onClose();
     } else {
-      toast.error("Could not group these", "This engine has no container ZDraft can write.");
+      toast.error("Could not group these", "This diagram has no container ZDraft can write.");
     }
   };
 
@@ -44,7 +46,7 @@ export function GroupDialog({
       description={
         supported
           ? `${ids.length} node${ids.length === 1 ? "" : "s"}. This writes your source file — the nodes stay exactly where they are declared and the container claims them by name.`
-          : "This engine has no container ZDraft can write."
+          : "This diagram has no container ZDraft can write."
       }
       width={440}
       footer={
@@ -57,13 +59,13 @@ export function GroupDialog({
         </div>
       }
     >
-      <TextInput
+      <MultilineInput
         value={title}
         onChange={setTitle}
         placeholder="Edge tier"
         autoFocus
         onSubmit={create}
-        hint="The label drawn on the box."
+        hint="The label drawn on the box. Shift+Enter starts a new line."
       />
     </Modal>
   );

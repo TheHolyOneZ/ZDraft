@@ -601,6 +601,20 @@ function asLabel(text) {
   const trimmed = text.replace(/\n/g, "\\n");
   return /[{}:;#|<>&"'\n]|->|--/.test(trimmed) || trimmed !== trimmed.trim() ? `"${trimmed.replace(/"/g, '\\"')}"` : trimmed;
 }
+var BLOCK_TEXT = /^([^\S\n]*:[^\S\n]*)(\|+)([^\n|]*)\n[\s\S]*?\2/;
+function blockTextOf(source, at) {
+  const match = BLOCK_TEXT.exec(source.slice(at));
+  if (!match) return null;
+  const from = at + match[1].length;
+  const indent = indentAt(source, at);
+  return {
+    range: { from, to: at + match[0].length },
+    write(text) {
+      const rows = text.split("\n").map((row) => row.trim() === "" ? "" : `${indent}  ${row}`);
+      return [`${match[2]}${match[3]}`, ...rows, `${indent}${match[2]}`].join("\n");
+    }
+  };
+}
 var D2_KNOBS = [
   {
     id: "direction",
@@ -692,6 +706,13 @@ var d2Editor = {
       return { source: out2, changed: changed2, label: `Relabel ${id}` };
     }
     const at = declaration.range.to;
+    const block = blockTextOf(source, at);
+    if (block) {
+      const { source: out2, changed: changed2 } = spliceAll(source, [
+        { range: block.range, text: block.write(next) }
+      ]);
+      return { source: out2, changed: changed2, label: `Relabel ${id}` };
+    }
     const { source: out, changed } = spliceAll(source, [
       { range: { from: at, to: at }, text: `: ${text}` }
     ]);
@@ -1249,7 +1270,8 @@ function shapeGeometry(shape, r2, cornerRadius) {
   }
 }
 function personRect(rect, label, fontSize) {
-  const labelW = measureText(label, fontSize, 500) + 10;
+  const rows = label.split("\n");
+  const labelW = Math.max(...rows.map((row) => measureText(row, fontSize, 500))) + 10;
   const strip = fontSize + 10;
   const w = Math.max(rect.w, labelW);
   return { x: rect.x - (w - rect.w) / 2, y: rect.y, w, h: rect.h + strip };
@@ -1924,7 +1946,7 @@ function asId(value) {
   return /^[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*$/.test(value) ? value : `"${value.replace(/(["\\])/g, "\\$1")}"`;
 }
 function quoted(value) {
-  return `"${value.replace(/(["\\])/g, "\\$1")}"`;
+  return `"${value.replace(/(["\\])/g, "\\$1").replace(/\r?\n/g, "\\n")}"`;
 }
 function insertAttribute(source, id, text) {
   const list = attrListOf(source, id);

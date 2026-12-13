@@ -3,6 +3,7 @@ import {
   LINK,
   matchContainer,
   matchDeclaration,
+  opensText,
   qualify,
   splitLines,
   stripComment,
@@ -48,8 +49,14 @@ function* statements(source: string): Generator<Statement> {
   const scope: string[] = [];
   let inBody = false;
   let bodyDepth = 0;
+  let inText = false;
 
   for (const { text, offset } of splitLines(source)) {
+    if (inText) {
+      inText = !/\]\s*$/.test(text);
+      continue;
+    }
+
     const stripped = stripComment(text);
     const line = stripped.trim();
     if (line === "") continue;
@@ -84,8 +91,21 @@ function* statements(source: string): Generator<Statement> {
     if (declaration?.opensBody) {
       inBody = true;
       bodyDepth = 1;
+    } else if (opensText(line)) {
+      inText = true;
     }
   }
+}
+
+function longText(source: string, statement: Statement): { range: SourceRange; indent: string } | null {
+  if (!opensText(statement.line)) return null;
+
+  const from = statement.offset + statement.text.length + 1;
+  const close = /\][^\S\n]*$/m.exec(source.slice(from));
+  if (!close) return null;
+
+  const indent = statement.text.slice(0, statement.lead);
+  return { range: { from, to: from + close.index }, indent };
 }
 
 function rangeIn(text: string, offset: number, needle: string, from = 0): SourceRange | null {
@@ -250,6 +270,15 @@ export const pumlEditor: SemanticEditor = {
     const declaration = matchDeclaration(line)!;
     const label = next.replace(/\n/g, "\\n");
     const quoted = `"${label.replace(/"/g, "'")}"`;
+
+    const long = longText(source, statement);
+    if (long) {
+      const rows = next.split("\n").map((row) => `${long.indent}  ${row.trim()}\n`);
+      const { source: out, changed } = spliceAll(source, [
+        { range: long.range, text: `${rows.join("")}${long.indent}` },
+      ]);
+      return { source: out, changed, label: `Relabel ${id}` };
+    }
 
     const existing = /"([^"]*)"/.exec(line);
     if (existing) {

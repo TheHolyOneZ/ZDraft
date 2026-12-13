@@ -201,3 +201,16 @@ describe("what D2 makes of the result", () => {
     expect(index.nodes.has("orders")).toBe(false);
   });
 });
+
+describe("labels on several lines", () => {
+  it("rewrites the text inside a block instead of breaking it", () => {
+    const source = "box: {\n  a: |md\n    # Hi\n    there\n  | {\n    shape: circle\n  }\n}\n";
+    expect(d2Editor.setLabel(source, "box.a", "# New\n\nline")!.source).toBe(
+      "box: {\n  a: |md\n    # New\n\n    line\n  | {\n    shape: circle\n  }\n}\n",
+    );
+  });
+
+  it("writes \\n into an ordinary label", () => {
+    expect(d2Editor.setLabel("a: A\n", "a", "new\nline")!.source).toBe("a: new\\nline\n");
+  });
+});

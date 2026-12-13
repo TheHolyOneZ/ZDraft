@@ -471,3 +471,233 @@ describe("nested subgraphs", () => {
     expect(model.subgraphs.find((s) => s.id === "Inner")?.parent).toBe("Outer");
   });
 });
+
+describe("parseMermaid — names that run over several lines", () => {
+  const located = (source: string, id: string) => text(source, locateMermaid(source).nodes.get(id));
+
+  it("reads a node label with a line break in it, quoted or not", () => {
+    for (const label of ['"first\nsecond"', "first\n    second", '"first\r\nsecond"', '"first<br>second"', '"first\\nsecond"']) {
+      const source = `flowchart TD\n  a[${label}] --> b`;
+      const model = parseMermaid(source);
+
+      expect([...model.nodes.keys()], label).toEqual(["a", "b"]);
+      expect(model.nodes.get("a")!.label).toBe("first\nsecond");
+      expect(located(source, "a")).toBe(`a[${label}]`);
+      expect(text(source, locateMermaid(source).edges.get("a->b"))).toBe(`a[${label}] --> b`);
+    }
+  });
+
+  it("reads them in every bracket shape", () => {
+    const model = parseMermaid('flowchart TD\n  a("x\ny") --> b{"x\ny"}\n  c[("x\ny")]\n  d[/"x\ny"/] --> e[/"x\ny"\\]');
+    expect([...model.nodes.values()].map((n) => n.label)).toEqual(Array(5).fill("x\ny"));
+    expect([...model.nodes.values()].map((n) => n.shape)).toEqual([
+      "round",
+      "diamond",
+      "cylinder",
+      "parallelogram",
+      "trapezoid",
+    ]);
+  });
+
+  it("finds a subgraph whose title has a line break", () => {
+    for (const title of ['["first\nsecond"]', "[first\nsecond]", ' ["first\nsecond"]']) {
+      const source = `flowchart TD\n  subgraph one${title}\n    a\n  end\n  one --> b`;
+      const model = parseMermaid(source);
+
+      expect(model.subgraphs.map((s) => [s.id, s.title, s.members])).toEqual([["one", "first\nsecond", ["a"]]]);
+      expect(located(source, "one")).toBe(`subgraph one${title}`);
+    }
+  });
+
+  it("reads an edge label with a line break", () => {
+    for (const line of ["a -->|first\nsecond| b", 'a -->|"first\nsecond"| b', 'a -- "first\nsecond" --> b']) {
+      const source = `flowchart TD\n  ${line}\n  b --> c`;
+      const model = parseMermaid(source);
+
+      expect(model.edges.map((e) => [e.from, e.to, e.label])).toEqual([
+        ["a", "b", "first\nsecond"],
+        ["b", "c", undefined],
+      ]);
+      expect(text(source, locateMermaid(source).edges.get("a->b"))).toBe(line);
+    }
+  });
+
+  it("drops a comment line inside a label, as Mermaid does", () => {
+    const model = parseMermaid('flowchart TD\n  a["first\n%% hidden\nsecond"]');
+    expect(model.nodes.get("a")!.label).toBe("first\nsecond");
+  });
+
+  it("reads a Markdown label without its markers", () => {
+    const model = parseMermaid('flowchart TD\n  a["`first\n  **second** _one_ snake_case_name`"]');
+    expect(model.nodes.get("a")!.label).toBe("first\nsecond one snake_case_name");
+  });
+
+  it("follows a link onto the next line", () => {
+    const edges = (source: string) =>
+      parseMermaid(`flowchart TD\n${source}`).edges.map((e) => `${e.from}->${e.to}`);
+
+    expect(edges("  a -->\n  b\n  b --> c")).toEqual(["a->b", "b->c"]);
+    expect(edges("  a\n  --> b")).toEqual(["a->b"]);
+    expect(edges("  a -->\n%% note\n  b")).toEqual(["a->b"]);
+    expect(edges("  a\n  b")).toEqual([]);
+  });
+
+  it("reads a state, a class and an entity with a two-line name", () => {
+    const state = 'stateDiagram-v2\n  state "first\nsecond" as s1\n  s1 --> s2';
+    expect(parseMermaid(state).nodes.get("s1")!.label).toBe("first\nsecond");
+    expect(located(state, "s1")).toBe('state "first\nsecond" as s1');
+
+    const cls = 'classDiagram\n  class A["first\nsecond"]\n  A --> B';
+    expect(parseMermaid(cls).nodes.get("A")!.label).toBe("first\nsecond");
+    expect(located(cls, "A")).toBe('A["first\nsecond"]');
+
+    const er = 'erDiagram\n  p["first<br>second"] {\n    string x\n  }\n  p ||--o{ q : has';
+    expect(parseMermaid(er).nodes.get("p")).toMatchObject({
+      label: "first\nsecond",
+      sections: [{ items: ["string x"] }],
+    });
+  });
+});
+
+describe("parseMermaid — subgraph ids", () => {
+  const ids = (source: string) =>
+    parseMermaid(`flowchart TD\n${source}`).subgraphs.map((s) => [s.id, s.title, s.parent]);
+
+  it("numbers a title with spaces the way Mermaid does, by the order they close", () => {
+    expect(
+      ids(
+        "subgraph Outer Box\nsubgraph Inner One\na\nend\nsubgraph three\nc\nend\nsubgraph Inner Two\nb\nend\nend",
+      ),
+    ).toEqual([
+      ["subGraph3", "Outer Box", undefined],
+      ["subGraph0", "Inner One", "subGraph3"],
+      ["three", "three", "subGraph3"],
+      ["subGraph2", "Inner Two", "subGraph3"],
+    ]);
+  });
+
+  it("takes the id out of the quotes, and keeps one written with a space before its title", () => {
+    expect(ids('subgraph "Title"\na\nend')).toEqual([["Title", "Title", undefined]]);
+    expect(ids('subgraph "My\nTitle"\na\nend')).toEqual([["subGraph0", "My\nTitle", undefined]]);
+    expect(ids("subgraph my id [My Title]\na\nend")).toEqual([["my id", "My Title", undefined]]);
+  });
+
+  it("counts a trailing space as part of the title, because Mermaid does", () => {
+    expect(ids("subgraph one  \na\nend")).toEqual([["subGraph0", "one", undefined]]);
+    expect(ids("subgraph one\r\na\r\nend\r\n")).toEqual([["one", "one", undefined]]);
+  });
+
+  it("closes a subgraph written with semicolons", () => {
+    const model = parseMermaid("flowchart TD; subgraph one [My Title]; a; end; a --> b;");
+    expect(model.subgraphs.map((s) => [s.id, s.members])).toEqual([["one", ["a"]]]);
+    expect(model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(["a->b"]);
+  });
+
+  it("nests a subgraph that another one names, but not two that share an edge", () => {
+    expect(ids("subgraph inner\na\nend\nsubgraph outer\ninner\nc\nend")).toEqual([
+      ["inner", "inner", "outer"],
+      ["outer", "outer", undefined],
+    ]);
+    expect(ids("subgraph A\nx\nend\nsubgraph B\ny\nend\nA --> B").map(([, , parent]) => parent)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(ids("subgraph A\nB\nend\nsubgraph B\nA\nend")[0]![2]).toBe("B");
+    expect(ids("subgraph A\nB\nend\nsubgraph B\nA\nend")[1]![2]).toBeUndefined();
+  });
+
+  it("keeps a direction inside a subgraph to that subgraph", () => {
+    expect(parseMermaid("flowchart LR\nsubgraph one\ndirection TB\na\nend").direction).toBe("LR");
+  });
+});
+
+describe("parseMermaid — flowchart text that is not a node", () => {
+  const ids = (source: string) => [...parseMermaid(source).nodes.keys()];
+
+  it("reads an apostrophe as an apostrophe", () => {
+    const model = parseMermaid("flowchart TD\n  a[don't] --> b\n  c[it's] --> d");
+    expect(model.nodes.get("a")!.label).toBe("don't");
+    expect(model.nodes.get("c")!.label).toBe("it's");
+    expect(model.edges).toHaveLength(2);
+  });
+
+  it("skips front matter, directives and the accessible description", () => {
+    expect(ids("---\ntitle: Hello World\n---\nflowchart TD\n  a --> b")).toEqual(["a", "b"]);
+    expect(ids("flowchart TD\n  accDescr {\n    one --> two\n  }\n  a --> b")).toEqual(["a", "b"]);
+
+    const directive = '%%{\n  init: { "flowchart": {} }\n}%%\nflowchart TD\n  a --> b';
+    expect(detectMermaidType(directive)).toBe("flowchart");
+    expect(ids(directive)).toEqual(["a", "b"]);
+  });
+
+  it("reads the label and shape out of @{ }", () => {
+    const model = parseMermaid(
+      'flowchart TD\n  a@{ shape: cyl, label: "first\nsecond" } --> b@{\n    shape: diam\n    label: hello there\n  }\n  c[X]@{ shape: hex }',
+    );
+    expect([...model.nodes.values()].map((n) => [n.id, n.label, n.shape])).toEqual([
+      ["a", "first\nsecond", "cylinder"],
+      ["b", "hello there", "diamond"],
+      ["c", "X", "hexagon"],
+    ]);
+  });
+
+  it("reads an edge id as part of the edge", () => {
+    const model = parseMermaid("flowchart TD\n  a e1@--> b\n  e1@{ animate: true }");
+    expect([...model.nodes.keys()]).toEqual(["a", "b"]);
+    expect(model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(["a->b"]);
+  });
+
+  it("points an edge at its own statement when a line holds two", () => {
+    const source = "flowchart TD\n  a --> b; c --> d";
+    const index = locateMermaid(source);
+    expect(text(source, index.edges.get("a->b"))).toBe("a --> b");
+    expect(text(source, index.edges.get("c->d"))).toBe("c --> d");
+  });
+
+  it("turns character codes into characters", () => {
+    expect(parseMermaid('flowchart TD\n  a["#9829; #amp; #35;1"]').nodes.get("a")!.label).toBe("♥ & #1");
+  });
+});
+
+describe("parseMermaid — containers in class and state diagrams", () => {
+  it("reads a namespace with its classes", () => {
+    const source = 'classDiagram\n  namespace Shop.Cart {\n    class A {}\n    class B\n  }\n  A --> C';
+    const model = parseMermaid(source);
+
+    expect(model.subgraphs.map((s) => [s.id, s.title, s.parent, s.members])).toEqual([
+      ["Shop", "Shop", undefined, []],
+      ["Shop.Cart", "Cart", "Shop", ["A", "B"]],
+    ]);
+    expect(text(source, locateMermaid(source).nodes.get("Shop.Cart"))).toBe("namespace Shop.Cart");
+    expect([...model.nodes.keys()]).toEqual(["A", "B", "C"]);
+  });
+
+  it("points a class at where it is declared, not at an earlier relation", () => {
+    const source = "classDiagram\n  A --> B\n  class B {\n    +int x\n  }";
+    const index = locateMermaid(source);
+    expect(index.nodes.get("B")!.from).toBe(source.lastIndexOf("B {"));
+    expect(text(source, index.nodes.get("A"))).toBe("A");
+  });
+
+  it("reads descriptions, titled composites and notes", () => {
+    const model = parseMermaid(`stateDiagram-v2
+  state "Big one" as Outer {
+    a --> b
+    --
+    c --> d
+  }
+  s1 : first
+  s1 : second
+  Outer --> s1:::hot
+  note right of s1
+    Important
+  end note`);
+
+    expect(model.subgraphs.map((s) => [s.id, s.title, s.members])).toEqual([
+      ["Outer", "Big one", ["a", "b", "c", "d"]],
+    ]);
+    expect(model.nodes.get("s1")!.label).toBe("first\nsecond");
+    expect([...model.nodes.keys()].sort()).toEqual(["Outer", "a", "b", "c", "d", "s1"]);
+    expect(model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(["a->b", "c->d", "Outer->s1"]);
+  });
+});

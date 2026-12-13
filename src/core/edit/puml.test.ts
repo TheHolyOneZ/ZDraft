@@ -209,3 +209,37 @@ describe("what the parser makes of the result", () => {
     }
   });
 });
+
+describe("labels on several lines", () => {
+  const LONG = `@startuml
+node gateway [
+  first
+  A --> B
+]
+component "x\\ny" as web
+gateway --> web : one\\ntwo
+@enduml
+`;
+
+  it("reads \\n and a bracketed text block as line breaks", () => {
+    const model = parsePlantUml(LONG);
+
+    expect([...model.entities.values()].map((e) => [e.id, e.label])).toEqual([
+      ["gateway", "first\nA --> B"],
+      ["web", "x\ny"],
+    ]);
+    expect(model.links.map((l) => [l.from, l.to, l.label])).toEqual([["gateway", "web", "one\ntwo"]]);
+  });
+
+  it("rewrites the lines between the brackets", () => {
+    const edit = pumlEditor.setLabel(LONG, "gateway", "API\ngateway")!;
+    expect(edit.source).toContain("node gateway [\n  API\n  gateway\n]\ncomponent");
+    expect(parsePlantUml(edit.source).entities.get("gateway")!.label).toBe("API\ngateway");
+  });
+
+  it("does not rename a word inside the text block", () => {
+    const edit = pumlEditor.rename(LONG.replace("first", "web"), "web", "shop")!;
+    expect(edit.source).toContain("node gateway [\n  web\n");
+    expect(edit.source).toContain("as shop");
+  });
+});

@@ -144,14 +144,17 @@ const MERMAID_KEYWORDS = new Set([
 interface MermaidState {
   inLabel: boolean;
   closer: string;
+
+  titled: boolean;
 }
 
 export const mermaidSpec: StreamParser<MermaidState> = {
   name: "mermaid",
 
-  startState: () => ({ inLabel: false, closer: "" }),
+  startState: () => ({ inLabel: false, closer: "", titled: false }),
 
   token(stream, state) {
+    if (stream.sol() && !state.inLabel) state.titled = false;
     if (stream.eatSpace()) return null;
 
     if (stream.match("%%")) {
@@ -161,11 +164,18 @@ export const mermaidSpec: StreamParser<MermaidState> = {
 
     if (state.inLabel) {
       if (stream.match(state.closer)) {
+        const quote = state.closer === '"';
         state.inLabel = false;
         state.closer = "";
-        return "bracket";
+        return quote ? "string" : "bracket";
       }
       stream.next();
+      return "string";
+    }
+
+    if (state.titled && stream.match('"')) {
+      state.inLabel = true;
+      state.closer = '"';
       return "string";
     }
 
@@ -188,6 +198,7 @@ export const mermaidSpec: StreamParser<MermaidState> = {
       ["((", "))"], ["([", "])"], ["{{", "}}"], ["[", "]"], ["(", ")"], ["{", "}"],
     ] as const) {
       if (stream.match(open)) {
+        if (open === "{" && stream.match(/^\s*$/, false)) return "bracket";
         state.inLabel = true;
         state.closer = close;
         return "bracket";
@@ -198,6 +209,7 @@ export const mermaidSpec: StreamParser<MermaidState> = {
 
     const word = stream.match(/^([A-Za-z_][\w-]*)/);
     if (word && word !== true) {
+      if (word[0] === "subgraph") state.titled = true;
       return MERMAID_KEYWORDS.has(word[0]) ? "keyword" : "variableName";
     }
 

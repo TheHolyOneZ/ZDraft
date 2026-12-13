@@ -63,6 +63,11 @@ const GROUPS: Array<{ title: string; items: Shortcut[] }> = [
         note: "A source edit in Graphviz, Mermaid and D2 — every reference changes, and the pin follows.",
       },
       {
+        keys: ["⇧", "⏎"],
+        what: "Start a new line in a label",
+        note: "While you edit it in the bottom bar. Enter on its own applies it.",
+      },
+      {
         keys: ["Ctrl", "⏎"],
         what: "Re-render now",
         note: "For when re-render-as-you-type is off.",

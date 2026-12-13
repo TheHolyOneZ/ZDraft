@@ -21,6 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { align, distribute, placed, type AlignEdge } from "../core/align";
+import { editorHandles } from "../core/edit/types";
 
 import { rectCenter, type Point } from "../core/model/geometry";
 import {
@@ -38,7 +39,7 @@ import { toHex } from "../core/styles";
 import { themeByName } from "../core/theme";
 import { adapterFor, useDocumentStore } from "../store/useDocumentStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { IconButton, Select, TextInput, Tooltip } from "./ui";
+import { IconButton, MultilineInput, Select, TextInput, Tooltip } from "./ui";
 
 export function PropertiesBar() {
   const scene = useDocumentStore((s) => s.scene);
@@ -332,8 +333,10 @@ export function PropertiesBar() {
 
 function NodeIdentity({ node }: { node: GraphNode }) {
   const engine = useDocumentStore((s) => s.engine);
+  const diagramType = useDocumentStore((s) => s.scene?.diagramType);
   const editNode = useDocumentStore((s) => s.editNode);
   const editor = adapterFor(engine).edit ?? null;
+  const reshapes = editorHandles(editor, diagramType, "shape");
 
   const label = nodeText(node.body);
   const [editing, setEditing] = useState<"id" | "label" | null>(null);
@@ -363,11 +366,13 @@ function NodeIdentity({ node }: { node: GraphNode }) {
       if (value !== node.id && !editor?.idProblem(value)) {
         editNode(node.id, { kind: "rename", to: value });
       }
-    } else if (value !== label) {
-      editNode(node.id, { kind: "label", text: draft });
+    } else if (value !== "" && value !== label) {
+      editNode(node.id, { kind: "label", text: value });
     }
     setEditing(null);
   };
+
+  const cancel = () => setEditing(null);
 
   const problem = editing === "id" ? (editor?.idProblem(draft) ?? null) : null;
 
@@ -375,13 +380,32 @@ function NodeIdentity({ node }: { node: GraphNode }) {
     return (
       <Group icon="source" label={editing === "id" ? "rename" : "label"}>
         <span className="w-[220px]">
-          <TextInput
-            value={draft}
-            onChange={setDraft}
-            autoFocus
-            invalid={problem}
-            onSubmit={commit}
-          />
+          {editing === "id" ? (
+            <TextInput
+              value={draft}
+              onChange={setDraft}
+              autoFocus
+              invalid={problem}
+              onSubmit={commit}
+              onCancel={cancel}
+            />
+          ) : (
+            <span className="relative block h-8">
+              <span
+                className="absolute inset-x-0 bottom-0 z-30 rounded-lg"
+                style={{ background: "var(--surface)" }}
+              >
+                <MultilineInput
+                  value={draft}
+                  onChange={setDraft}
+                  autoFocus
+                  ariaLabel="Label"
+                  onSubmit={commit}
+                  onCancel={cancel}
+                />
+              </span>
+            </span>
+          )}
         </span>
         <IconButton
           icon={<Check size={13} strokeWidth={2} />}
@@ -392,10 +416,15 @@ function NodeIdentity({ node }: { node: GraphNode }) {
         />
         <IconButton
           icon={<X size={13} strokeWidth={2} />}
-          onClick={() => setEditing(null)}
+          onClick={cancel}
           title="Cancel"
           size={22}
         />
+        {editing === "label" && (
+          <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--text-3)" }}>
+            Shift+Enter starts a new line
+          </span>
+        )}
       </Group>
     );
   }
@@ -409,16 +438,26 @@ function NodeIdentity({ node }: { node: GraphNode }) {
         title={editor ? "Rename — changes every reference in your source" : undefined}
         strong
       />
-      {label !== node.id && (
+      {label !== node.id ? (
         <EditableText
           value={`“${label}”`}
           editable={Boolean(editor)}
           onEdit={() => begin("label")}
           title={editor ? "Edit the label — this writes your source file" : undefined}
         />
+      ) : (
+        editor &&
+        node.sourceRange && (
+          <EditableText
+            value="add label"
+            editable
+            onEdit={() => begin("label")}
+            title="Give it a label of its own — this writes your source file"
+          />
+        )
       )}
 
-      {editor && editor.shapes.length > 0 ? (
+      {editor && reshapes ? (
         <Select
           value={editor.shapes.includes(node.shape) ? node.shape : editor.shapes[0]!}
           options={editor.shapes.map((shape) => ({ value: shape, label: shape }))}
